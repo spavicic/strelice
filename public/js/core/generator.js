@@ -30,10 +30,10 @@ const lerp = ([a, b], t) => a + (b - a) * Math.max(0, Math.min(1, t));
 
 // Difficulty curve: Easy (1-10) · Medium (11-30) · Hard (31-60) · Expert (61+)
 const TIER_PARAMS = [
-  { from: 1, to: 10, size: [6, 9], cube: [3, 4], turns: [1, 1], fill: [0.4, 0.55], lives: 5 },
-  { from: 11, to: 30, size: [10, 15], cube: [4, 6], turns: [2, 3], fill: [0.6, 0.68], lives: 3 },
-  { from: 31, to: 60, size: [16, 25], cube: [6, 8], turns: [4, 6], fill: [0.72, 0.8], lives: 3 },
-  { from: 61, to: 100, size: [26, 40], cube: [8, 10], turns: [8, 12], fill: [0.82, 0.9], lives: 2 },
+  { from: 1, to: 10, size: [6, 9], cube: [4, 6], turns: [1, 1], fill: [0.4, 0.55], lives: 5 },
+  { from: 11, to: 30, size: [10, 15], cube: [7, 10], turns: [2, 3], fill: [0.6, 0.68], lives: 3 },
+  { from: 31, to: 60, size: [16, 25], cube: [11, 15], turns: [4, 6], fill: [0.72, 0.8], lives: 3 },
+  { from: 61, to: 100, size: [26, 40], cube: [16, 20], turns: [8, 12], fill: [0.82, 0.9], lives: 2 },
 ];
 
 export function difficulty(mode, level) {

@@ -15,19 +15,24 @@ export class Renderer3D {
     this.n = this.topo.n;
     this.anim = new Animator();
     this.hint = null; this.dirty = true; this.colors = themeColors();
-    this.yaw = -0.7; this.pitch = 0.55; this.zoom = 1;
+    this.yaw = -0.7; this.pitch = 0.55; this.zoom = 1; this.panX = 0; this.panY = 0;
+    this.maxZoom = Math.max(4, this.n / 2.5); // big cubes need deeper zoom on phones
     this.hits = [];
     this.pointer = new Pointer(canvas, {
       onTap: (x, y) => { const a = this.pick(x * this.dpr, y * this.dpr); if (a) onTap(a); },
       onDrag: (dx, dy, fingers) => {
-        if (fingers !== 1) return;
+        if (fingers === 2) { this.panX += dx * this.dpr; this.panY += dy * this.dpr; this.dirty = true; return; }
         this.yaw += dx * 0.009;
         this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + dy * 0.009));
         this.dirty = true;
       },
-      onPinch: (f) => { this.zoom = Math.max(0.5, Math.min(4, this.zoom * f)); this.dirty = true; },
+      onPinch: (f, x, y) => this.zoomAt(f, x * this.dpr, y * this.dpr),
     });
-    this.onWheel = (e) => { e.preventDefault(); this.zoom = Math.max(0.5, Math.min(4, this.zoom * Math.exp(-e.deltaY * 0.0015))); this.dirty = true; };
+    this.onWheel = (e) => {
+      e.preventDefault();
+      const r = canvas.getBoundingClientRect();
+      this.zoomAt(Math.exp(-e.deltaY * 0.0015), (e.clientX - r.left) * this.dpr, (e.clientY - r.top) * this.dpr);
+    };
     canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.resize();
   }
@@ -42,7 +47,16 @@ export class Renderer3D {
     this.dirty = true;
   }
 
-  fit() { this.zoom = 1; this.yaw = -0.7; this.pitch = 0.55; this.dirty = true; }
+  fit() { this.zoom = 1; this.panX = 0; this.panY = 0; this.yaw = -0.7; this.pitch = 0.55; this.dirty = true; }
+
+  // zoom keeping the point under the fingers / cursor in place
+  zoomAt(f, x, y) {
+    const z = Math.max(0.5, Math.min(this.maxZoom, this.zoom * f));
+    const k = z / this.zoom;
+    const cx = this.cv.width / 2 + this.panX, cy = this.cv.height / 2 + this.panY;
+    this.panX += (x - cx) * (1 - k); this.panY += (y - cy) * (1 - k);
+    this.zoom = z; this.dirty = true;
+  }
   themeChanged() { this.colors = themeColors(); this.dirty = true; }
   setHint(a) { this.hint = a; this.dirty = true; }
   animateExit(a, steps) { this.anim.exit(a, steps); this.dirty = true; }
@@ -85,7 +99,7 @@ export class Renderer3D {
     this.dirty = false;
     const c = this.ctx, n = this.n, col = this.colors;
     const W = this.cv.width, H = this.cv.height;
-    this.cx = W / 2; this.cy = H / 2;
+    this.cx = W / 2 + this.panX; this.cy = H / 2 + this.panY;
     this.sc = (Math.min(W, H) * 0.9) / (n * 1.75) * this.zoom;
     c.clearRect(0, 0, W, H);
     c.lineCap = 'round'; c.lineJoin = 'round';
