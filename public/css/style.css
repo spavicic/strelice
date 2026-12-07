@@ -124,3 +124,8 @@ button:disabled { opacity: 0.3; cursor: default; }
 .lv-btn.done { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
 .lv-btn.current { border: 2px solid var(--accent); }
 .lv-btn:active { transform: scale(0.94); }
+
+/* ---------- install ---------- */
+.install { margin: -8px 0 18px; }
+.install.hidden, .install-help.hidden { display: none; }
+.install-help { color: var(--dim); font-size: 14px; text-align: center; margin: 10px 4px 0; }

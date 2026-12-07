@@ -196,6 +196,33 @@ window.addEventListener('popstate', () => {
 applyTheme();
 renderMenu();
 
+// ---------- "Install game" button ----------
+// Chrome on Android fires beforeinstallprompt when the game can be installed;
+// the button then opens the system install dialog. Other browsers get
+// short instructions instead. Hidden when already running as an installed app.
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function updateInstall() {
+  $('#installBox').classList.toggle('hidden', standalone() || !!save.installed);
+}
+$('#installBtn').onclick = async () => {
+  const p = window.__installPrompt;
+  if (p) {
+    p.prompt();
+    const { outcome } = await p.userChoice;
+    window.__installPrompt = null;
+    if (outcome === 'accepted') { save.installed = true; persist(); updateInstall(); }
+    return;
+  }
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  $('#installHelp').textContent = ios
+    ? 'U Safariju dodirni Dijeli (□↑) pa „Dodaj na početni zaslon”.'
+    : 'U izborniku preglednika (⋮ gore desno) odaberi „Instaliraj aplikaciju” ili „Dodaj na početni zaslon”.';
+  $('#installHelp').classList.remove('hidden');
+};
+addEventListener('installable', () => { save.installed = false; persist(); updateInstall(); });
+addEventListener('appinstalled', () => { save.installed = true; persist(); updateInstall(); });
+updateInstall();
+
 // ---------- service worker: offline play + one-tap updates ----------
 // Skipped on localhost during development (add ?sw=1 to test it locally).
 const devHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.search.includes('sw=1');

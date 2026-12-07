@@ -13,6 +13,8 @@
   <script>
     // apply the saved theme before first paint
     try { const t = JSON.parse(localStorage.getItem('strelice.save.v2') || '{}').theme; if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch {}
+    // catch the install prompt early (it can fire before the app module runs)
+    addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installPrompt = e; dispatchEvent(new Event('installable')); });
   </script>
   <script src="version.js"></script>
   <script type="module" src="js/main.js"></script>
@@ -22,6 +24,10 @@
     <div class="menu-inner">
       <h1 class="logo">Strel<span>ice</span></h1>
       <p class="tag">Dodirni strelicu – ako joj je put do ruba slobodan, izmigoljit će van.<br>Očisti cijelu ploču. Svaki sudar košta život.</p>
+      <div id="installBox" class="install hidden">
+        <button id="installBtn" class="primary wide">⤓ Instaliraj igru</button>
+        <p id="installHelp" class="install-help hidden"></p>
+      </div>
       <div class="modes">
         <button class="mode-card" data-mode="flat">
           <svg viewBox="0 0 48 48" class="mi" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 40V24h14V10h12" stroke="#1c7ed6"/><path d="m32 5 6 5-6 5" stroke="#1c7ed6"/><path d="M14 8v8h-6" stroke="#e8590c"/><path d="m11 21-4-5 4-5" stroke="#e8590c" transform="translate(-1 0)"/><path d="M28 40V30h12" stroke="#2f9e44"/><path d="m37 25 5 5-5 5" stroke="#2f9e44"/></svg>
