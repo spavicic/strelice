@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#14161f">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>Strelice</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script>
+    // apply the saved theme before first paint
+    try { const t = JSON.parse(localStorage.getItem('strelice.save.v2') || '{}').theme; if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch {}
+  </script>
+  <script src="version.js"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <section id="menu" class="screen active">
+    <div class="menu-inner">
+      <h1 class="logo">Strel<span>ice</span></h1>
+      <p class="tag">Dodirni strelicu – ako joj je put do ruba slobodan, izmigoljit će van.<br>Očisti cijelu ploču. Svaki sudar košta život.</p>
+      <div class="modes">
+        <button class="mode-card" data-mode="flat">
+          <svg viewBox="0 0 48 48" class="mi" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 40V24h14V10h12" stroke="#1c7ed6"/><path d="m32 5 6 5-6 5" stroke="#1c7ed6"/><path d="M14 8v8h-6" stroke="#e8590c"/><path d="m11 21-4-5 4-5" stroke="#e8590c" transform="translate(-1 0)"/><path d="M28 40V30h12" stroke="#2f9e44"/><path d="m37 25 5 5-5 5" stroke="#2f9e44"/></svg>
+          <span class="mt"><b>Ravno</b><small>Vodoravno i okomito</small><em class="progress"></em></span>
+        </button>
+        <button class="mode-card" data-mode="diag">
+          <svg viewBox="0 0 48 48" class="mi" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 40V28l12-12h12" stroke="#ae3ec9"/><path d="m30 11 6 5-6 5" stroke="#ae3ec9"/><path d="M26 42h8l8-8V20" stroke="#f08c00"/><path d="m37 23 5-5 5 5" stroke="#f08c00" transform="translate(-5 0)"/></svg>
+          <span class="mt"><b>Koso</b><small>Ravno + dijagonale</small><em class="progress"></em></span>
+        </button>
+        <button class="mode-card" data-mode="cube">
+          <svg viewBox="0 0 48 48" class="mi"><path d="M24 4 42 14 24 24 6 14Z" fill="var(--face-hi)"/><path d="M6 14 24 24V44L6 34Z" fill="var(--face-lo)"/><path d="M42 14 24 24V44L42 34Z" fill="var(--face-mid)"/><path d="M13 30V22l7 4v6" stroke="#2f9e44" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M15 12l9-5 9 5" stroke="#d6336c" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M30 33v-7l7-4" stroke="#1c7ed6" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+          <span class="mt"><b>Kocka 3D</b><small>Strelice po površini kocke</small><em class="progress"></em></span>
+        </button>
+      </div>
+      <div class="settings">
+        <button id="themeBtn" class="chip"></button>
+        <button id="soundBtn" class="chip"></button>
+        <button id="vibBtn" class="chip"></button>
+      </div>
+      <div class="menu-foot"><span id="ver"></span></div>
+    </div>
+  </section>
+
+  <section id="game" class="screen">
+    <header class="bar">
+      <button id="backBtn" class="icon" aria-label="Izbornik">‹</button>
+      <div class="lvl">
+        <button id="prevLvl" class="icon sm" aria-label="Prethodna">‹</button>
+        <span class="lvltext"><b id="lvlLabel"></b><small id="tierLabel"></small></span>
+        <button id="nextLvl" class="icon sm" aria-label="Sljedeća">›</button>
+      </div>
+      <div id="hearts"></div>
+    </header>
+    <div class="stage">
+      <canvas id="cv"></canvas>
+      <div class="tip tip3d">Povuci za okretanje kocke · dva prsta za zoom</div>
+    </div>
+    <footer class="bar bottom">
+      <span class="left">Preostalo: <b id="left"></b></span>
+      <button id="fitBtn" class="icon" aria-label="Centriraj">⤢</button>
+      <button id="hintBtn" class="icon" aria-label="Pomoć">?<sup id="hintCount"></sup></button>
+      <button id="restartBtn" class="icon" aria-label="Ponovo">↻</button>
+    </footer>
+    <div id="overlay" class="overlay hidden">
+      <div class="card">
+        <h2 id="ovTitle"></h2>
+        <div id="ovStars"></div>
+        <p id="ovText"></p>
+        <button id="ovBtn" class="primary"></button>
+        <button id="ovMenu" class="ghost">Izbornik</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="toast" class="toast hidden"><span>Nova verzija je spremna</span><button id="toastBtn" class="primary small">Osvježi</button></div>
+</body>
+</html>

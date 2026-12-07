@@ -1,0 +1,95 @@
+// Game engine: rules, collision detection, solver. No rendering in here.
+import { makeTopology } from './topology.js';
+
+export function cumulative(pts) {
+  const c = [0];
+  for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(...pts[i].map((v, k) => v - pts[i - 1][k])));
+  return c;
+}
+
+export class Engine {
+  constructor(level) {
+    this.level = level;
+    this.topo = makeTopology(level.mode, level.size);
+    this.occ = new Int32Array(this.topo.size).fill(-1);
+    this.edges = new Map(); // diagonal body moves -> arrow id
+    this.arrows = level.arrows.map((a) => {
+      const pts = this.topo.pathPoints(a.cells);
+      const arrow = { ...a, state: 'ACTIVE', pts, len: cumulative(pts).at(-1), edges: [] };
+      for (let i = 1; i < a.cells.length; i++) {
+        const e = this.topo.edgeBetween(a.cells[i - 1], a.cells[i]);
+        if (e !== null) arrow.edges.push(e);
+      }
+      return arrow;
+    });
+    for (const a of this.arrows) {
+      for (const c of a.cells) this.occ[c] = a.id;
+      for (const e of a.edges) this.edges.set(e, a.id);
+    }
+    this.lives = level.lives;
+    this.hints = 3;
+    this.over = false;
+  }
+
+  head(a) { return a.cells[a.cells.length - 1]; }
+
+  // Cast the escape ray from the arrow head.
+  // -> { blocker: arrow|null, steps } (steps = cells travelled before the hit / exit)
+  probe(a) {
+    let c = this.head(a), k = 0;
+    for (;;) {
+      const n = this.topo.rayStep(c, a.dir);
+      k++;
+      if (n < 0) return { blocker: null, steps: k };
+      const e = this.topo.diagEdge(c, a.dir);
+      if (e !== null && this.edges.has(e ^ 1)) return { blocker: this.arrows[this.edges.get(e ^ 1)], steps: k - 0.5 };
+      if (this.occ[n] >= 0) return { blocker: this.arrows[this.occ[n]], steps: k };
+      c = n;
+    }
+  }
+
+  // Player taps an arrow.
+  tap(a) {
+    if (this.over || a.state !== 'ACTIVE') return null;
+    const r = this.probe(a);
+    if (!r.blocker) {
+      this.remove(a);
+      if (this.remaining() === 0) this.over = 'won';
+      return { ok: true, ...r };
+    }
+    this.lives--;
+    if (this.lives <= 0) this.over = 'lost';
+    return { ok: false, ...r };
+  }
+
+  remove(a) {
+    a.state = 'MOVING';
+    for (const c of a.cells) this.occ[c] = -1;
+    for (const e of a.edges) this.edges.delete(e);
+  }
+
+  remaining() { return this.arrows.reduce((n, a) => n + (a.state === 'ACTIVE'), 0); }
+
+  freeArrows() { return this.arrows.filter((a) => a.state === 'ACTIVE' && !this.probe(a).blocker); }
+
+  hint() {
+    if (this.over || this.hints <= 0) return null;
+    const free = this.freeArrows();
+    if (!free.length) return null;
+    this.hints--;
+    return free[Math.floor(Math.random() * free.length)];
+  }
+
+  // Greedy solver. Removing an arrow never creates a new obstacle, so any
+  // free arrow is a correct move and greedy removal solves every solvable level.
+  static solve(level) {
+    const e = new Engine(level);
+    const solution = [];
+    for (;;) {
+      const free = e.freeArrows();
+      if (!free.length) break;
+      for (const a of free) { e.remove(a); solution.push(a.id); }
+    }
+    return { solvable: e.remaining() === 0, solution };
+  }
+}

@@ -1,0 +1,171 @@
+// Application layer: screens, settings, progress, wiring engine <-> renderer.
+import { MODES, TIERS, generateLevel } from './core/generator.js';
+import { Engine } from './core/engine.js';
+import { Renderer2D } from './renderers/render2d.js';
+import { Renderer3D } from './renderers/render3d.js';
+import { sfx } from './audio.js';
+
+const $ = (s) => document.querySelector(s);
+const SAVE_KEY = 'strelice.save.v2';
+
+// ---------- settings & progress (auto-saved) ----------
+const save = Object.assign(
+  { unlocked: { flat: 1, diag: 1, cube: 1 }, current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto' },
+  (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })(),
+);
+const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+sfx.enabled = save.sound;
+
+let engine = null, view = null;
+const cv = $('#cv');
+
+function show(id) {
+  // Android back gesture returns to the menu instead of closing the app
+  if (id === 'game' && history.state?.s !== 'game') history.pushState({ s: 'game' }, '');
+  document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
+}
+
+function startLevel(mode, level) {
+  engine = new Engine(generateLevel(mode, level));
+  save.current[mode] = level; persist();
+  view?.destroy();
+  show('game');
+  $('#game').dataset.mode = mode;
+  view = mode === 'cube' ? new Renderer3D(cv, engine, onTap) : new Renderer2D(cv, engine, onTap);
+  hideOverlay();
+  updateHud();
+}
+
+function updateHud() {
+  const max = engine.level.lives;
+  $('#lvlLabel').textContent = `Razina ${engine.level.id}`;
+  $('#tierLabel').textContent = `${MODES[engine.level.mode].name} · ${TIERS[engine.level.difficulty]}`;
+  $('#hearts').innerHTML = Array.from({ length: max }, (_, i) => `<span class="heart ${i < engine.lives ? '' : 'lost'}">♥</span>`).join('');
+  $('#hintCount').textContent = engine.hints;
+  $('#hintBtn').disabled = engine.hints <= 0 || !!engine.over;
+  $('#prevLvl').disabled = engine.level.id <= 1;
+  $('#nextLvl').disabled = engine.level.id >= save.unlocked[engine.level.mode];
+  $('#left').textContent = engine.remaining();
+}
+
+function onTap(a) {
+  if (a.busy) return;
+  const r = engine.tap(a);
+  if (!r) return;
+  view.setHint(null);
+  if (r.ok) {
+    view.animateExit(a, r.steps);
+    sfx.whoosh();
+    if (engine.over === 'won') win();
+  } else {
+    a.busy = true; setTimeout(() => { a.busy = false; }, 450);
+    view.animateBump(a, r.blocker, r.steps);
+    sfx.bump();
+    if (save.vibrate) navigator.vibrate?.(70);
+    if (engine.over === 'lost') {
+      const lv = engine.level;
+      setTimeout(() => { sfx.lose(); overlay('Ups!', 'Nestalo ti je života.', 'Pokušaj ponovo', () => startLevel(lv.mode, lv.id)); }, 700);
+    }
+  }
+  updateHud();
+}
+
+function win() {
+  const lv = engine.level, lost = lv.lives - engine.lives;
+  const stars = lost === 0 ? 3 : lost === 1 ? 2 : 1;
+  const k = `${lv.mode}-${lv.id}`;
+  save.stars[k] = Math.max(save.stars[k] || 0, stars);
+  save.unlocked[lv.mode] = Math.max(save.unlocked[lv.mode], lv.id + 1);
+  save.current[lv.mode] = lv.id + 1;
+  persist();
+  setTimeout(() => {
+    sfx.win();
+    overlay('Bravo!', `Razina ${lv.id} riješena`, 'Sljedeća razina', () => startLevel(lv.mode, lv.id + 1), stars);
+  }, 650);
+}
+
+function overlay(title, text, btn, action, stars = null) {
+  $('#ovTitle').textContent = title;
+  $('#ovText').textContent = text;
+  $('#ovStars').innerHTML = stars === null ? '' : [1, 2, 3].map((i) => `<span class="star ${i <= stars ? 'on' : ''}">★</span>`).join('');
+  $('#ovBtn').textContent = btn;
+  $('#ovBtn').onclick = action;
+  $('#overlay').classList.remove('hidden');
+}
+function hideOverlay() { $('#overlay').classList.add('hidden'); }
+
+// ---------- menu ----------
+const THEMES = { auto: 'Tema: auto', dark: 'Tema: tamna', light: 'Tema: svijetla' };
+
+function applyTheme() {
+  if (save.theme === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = save.theme;
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelector('meta[name="theme-color"]').content = bg;
+  view?.themeChanged();
+}
+
+function renderMenu() {
+  for (const card of document.querySelectorAll('.mode-card')) {
+    const m = card.dataset.mode;
+    const done = save.unlocked[m] - 1;
+    const stars = Object.entries(save.stars).filter(([k]) => k.startsWith(m + '-')).reduce((a, [, v]) => a + v, 0);
+    card.querySelector('.progress').textContent = done ? `Riješeno ${done} · ★ ${stars}` : 'Novo';
+  }
+  $('#themeBtn').textContent = THEMES[save.theme];
+  $('#soundBtn').textContent = save.sound ? 'Zvuk: uklj.' : 'Zvuk: isklj.';
+  $('#vibBtn').textContent = save.vibrate ? 'Vibracija: uklj.' : 'Vibracija: isklj.';
+  $('#ver').textContent = 'v' + (window.APP_VERSION || '?');
+  show('menu');
+}
+
+function toMenu() { hideOverlay(); view?.destroy(); view = null; renderMenu(); }
+const goBack = () => (history.state?.s === 'game' ? history.back() : toMenu());
+
+document.querySelectorAll('.mode-card').forEach((card) => card.addEventListener('click', () => {
+  sfx.ac();
+  const m = card.dataset.mode;
+  startLevel(m, Math.min(save.current[m] || save.unlocked[m], save.unlocked[m]));
+}));
+$('#themeBtn').onclick = () => { const k = Object.keys(THEMES); save.theme = k[(k.indexOf(save.theme) + 1) % k.length]; persist(); applyTheme(); renderMenu(); };
+$('#soundBtn').onclick = () => { save.sound = sfx.enabled = !save.sound; persist(); renderMenu(); };
+$('#vibBtn').onclick = () => { save.vibrate = !save.vibrate; persist(); if (save.vibrate) navigator.vibrate?.(40); renderMenu(); };
+$('#backBtn').onclick = goBack;
+$('#ovMenu').onclick = goBack;
+$('#restartBtn').onclick = () => startLevel(engine.level.mode, engine.level.id);
+$('#prevLvl').onclick = () => startLevel(engine.level.mode, engine.level.id - 1);
+$('#nextLvl').onclick = () => startLevel(engine.level.mode, engine.level.id + 1);
+$('#fitBtn').onclick = () => view?.fit();
+$('#hintBtn').onclick = () => { const a = engine.hint(); if (a) { view.setHint(a); updateHud(); } };
+
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyTheme);
+new ResizeObserver(() => view?.resize()).observe($('.stage'));
+(function loop(now) { view?.render(now); requestAnimationFrame(loop); })(performance.now());
+
+history.replaceState({ s: 'menu' }, '');
+window.addEventListener('popstate', () => { if ($('#game').classList.contains('active')) toMenu(); });
+
+applyTheme();
+renderMenu();
+
+// ---------- service worker: offline play + one-tap updates ----------
+// Skipped on localhost during development (add ?sw=1 to test it locally).
+const devHost = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname) && !location.search.includes('sw=1');
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !devHost) {
+  let updating = false; // set when the user taps "Osvježi"
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    const ask = (w) => {
+      $('#toast').classList.remove('hidden');
+      $('#toastBtn').onclick = () => { updating = true; w.postMessage('SKIP_WAITING'); };
+    };
+    if (reg.waiting) ask(reg.waiting);
+    reg.addEventListener('updatefound', () => {
+      const w = reg.installing;
+      w?.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) ask(w); });
+    });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (updating) { updating = false; location.reload(); }
+  });
+}

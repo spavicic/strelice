@@ -1,0 +1,153 @@
+// Shared renderer helpers: snake animation, pointer input, theme colours.
+import { cumulative } from '../core/engine.js';
+import { add } from '../core/topology.js';
+
+const lerpPt = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+
+function pointAt(pts, cum, s) {
+  if (s <= 0) return pts[0];
+  for (let i = 1; i < pts.length; i++) {
+    if (s <= cum[i]) return lerpPt(pts[i - 1], pts[i], (s - cum[i - 1]) / (cum[i] - cum[i - 1] || 1));
+  }
+  return pts[pts.length - 1];
+}
+
+// Part of a polyline between arc lengths s0 and s1.
+export function subPath(pts, cum, s0, s1) {
+  const out = [pointAt(pts, cum, s0)];
+  for (let i = 0; i < pts.length; i++) if (cum[i] > s0 && cum[i] < s1) out.push(pts[i]);
+  out.push(pointAt(pts, cum, s1));
+  return out;
+}
+
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+
+// The arrow moves like a snake: its body slides along its own path, which is
+// extended in a straight line past the head (the escape ray).
+export class Animator {
+  constructor() { this.map = new Map(); this.flash = new Map(); }
+
+  track(a, steps) {
+    const ext = a.pts.slice();
+    const head = a.pts[a.pts.length - 1];
+    const n = Math.ceil(steps + a.len + 3);
+    for (let k = 1; k <= n; k++) ext.push(add(head, a.dir, k));
+    return { ext, cum: cumulative(ext) };
+  }
+
+  exit(a, steps) {
+    const dl = Math.hypot(...a.dir);
+    const total = a.len + steps * dl + 0.8;
+    this.map.set(a.id, { type: 'exit', t0: performance.now(), dur: Math.min(1500, 220 + total * 38), total, ...this.track(a, steps) });
+  }
+
+  bump(a, blocker, steps) {
+    const dl = Math.hypot(...a.dir);
+    const peak = Math.max(0.15, (steps - 0.62) * dl);
+    const now = performance.now();
+    this.map.set(a.id, { type: 'bump', t0: now, dur: 300 + peak * 40, peak, ...this.track(a, steps) });
+    this.flash.set(blocker.id, now);
+  }
+
+  get active() { return this.map.size > 0 || this.flash.size > 0; }
+
+  // Current shape of an arrow: { pts, alpha, red } or null when gone.
+  shape(a, now) {
+    let red = 0;
+    const f = this.flash.get(a.id);
+    if (f !== undefined) {
+      const t = (now - f) / 550;
+      if (t >= 1) this.flash.delete(a.id); else red = 1 - t;
+    }
+    const m = this.map.get(a.id);
+    if (!m) return a.state === 'REMOVED' ? null : { pts: a.pts, alpha: 1, red };
+    const t = Math.min(1, (now - m.t0) / m.dur);
+    let s, alpha = 1;
+    if (m.type === 'exit') {
+      s = m.total * (t * t * 0.6 + t * 0.4);
+      alpha = 1 - Math.max(0, (t - 0.55) / 0.45);
+    } else {
+      s = m.peak * (t < 0.45 ? easeOut(t / 0.45) : 1 - easeOut((t - 0.45) / 0.55));
+      red = Math.max(red, 1 - t);
+    }
+    if (t >= 1) {
+      this.map.delete(a.id);
+      if (m.type === 'exit') { a.state = 'REMOVED'; return null; }
+      return { pts: a.pts, alpha: 1, red };
+    }
+    return { pts: subPath(m.ext, m.cum, s, s + a.len), alpha, red };
+  }
+}
+
+// Pointer input: tap, one-finger drag, two-finger pinch (+ pan).
+export class Pointer {
+  constructor(el, { onTap, onDrag, onPinch }) {
+    Object.assign(this, { el, onTap, onDrag, onPinch, ptrs: new Map(), drag: null });
+    this.h = {
+      pointerdown: (e) => this.down(e), pointermove: (e) => this.move(e),
+      pointerup: (e) => this.up(e), pointercancel: (e) => this.cancel(e),
+    };
+    for (const [k, f] of Object.entries(this.h)) el.addEventListener(k, f);
+  }
+  pos(e) { const r = this.el.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  mid() { const [a, b] = [...this.ptrs.values()]; return [(a.x + b.x) / 2, (a.y + b.y) / 2, Math.hypot(a.x - b.x, a.y - b.y) || 1]; }
+  down(e) {
+    this.el.setPointerCapture?.(e.pointerId);
+    const [x, y] = this.pos(e);
+    this.ptrs.set(e.pointerId, { x, y });
+    if (this.ptrs.size === 1) this.drag = { x0: x, y0: y, x, y, moved: false };
+    else if (this.ptrs.size === 2) { if (this.drag) this.drag.moved = true; this.pinch = this.mid(); }
+  }
+  move(e) {
+    const p = this.ptrs.get(e.pointerId);
+    if (!p) return;
+    [p.x, p.y] = this.pos(e);
+    if (this.ptrs.size === 1 && this.drag) {
+      const dx = p.x - this.drag.x, dy = p.y - this.drag.y;
+      this.drag.x = p.x; this.drag.y = p.y;
+      if (Math.hypot(p.x - this.drag.x0, p.y - this.drag.y0) > 10) this.drag.moved = true;
+      if (this.drag.moved) this.onDrag?.(dx, dy, 1);
+    } else if (this.ptrs.size === 2 && this.pinch) {
+      const [mx, my, d] = this.mid();
+      this.onPinch?.(d / this.pinch[2], mx, my);
+      this.onDrag?.(mx - this.pinch[0], my - this.pinch[1], 2);
+      this.pinch = [mx, my, d];
+    }
+  }
+  up(e) {
+    if (!this.ptrs.has(e.pointerId)) return;
+    const [x, y] = this.pos(e);
+    const single = this.ptrs.size === 1;
+    this.ptrs.delete(e.pointerId);
+    if (single && this.drag && !this.drag.moved) this.onTap?.(x, y);
+    if (this.ptrs.size === 0) this.drag = null;
+    if (this.ptrs.size < 2) this.pinch = null;
+  }
+  cancel(e) { this.ptrs.delete(e.pointerId); if (!this.ptrs.size) this.drag = null; this.pinch = null; }
+  destroy() { for (const [k, f] of Object.entries(this.h)) this.el.removeEventListener(k, f); }
+}
+
+export function themeColors() {
+  const s = getComputedStyle(document.documentElement);
+  const v = (n) => s.getPropertyValue(n).trim();
+  return { board: v('--board'), dot: v('--dot'), danger: v('--danger'), accent: v('--accent'), face: v('--face'), faceLine: v('--face-line') };
+}
+
+export function mix(hex, to, t) {
+  const p = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; };
+  const a = p(hex), b = p(to);
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`;
+}
+
+export function shade(hex, k) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(Math.min(255, v * k))).join(',')})`;
+}
+
+// distance from point p to segment ab (2D)
+export function segDist(p, a, b) {
+  const dx = b[0] - a[0], dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+  return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+}

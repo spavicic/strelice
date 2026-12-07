@@ -1,0 +1,12 @@
+{
+  "name": "strelice",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "bump": "node tools/bump.mjs patch",
+    "bump:minor": "node tools/bump.mjs minor",
+    "test": "node tools/test-levels.mjs"
+  }
+}

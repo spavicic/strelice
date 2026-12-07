@@ -1,0 +1,176 @@
+// Surface-cube renderer: arrows drawn on the six faces of a cube.
+// Drag to rotate, pinch / wheel to zoom. Orthographic projection on a 2D canvas
+// (no 3D library needed): the visible faces of a convex cube never overlap.
+import { Animator, Pointer, themeColors, mix, shade, segDist } from './common.js';
+import { N6, add, dot } from '../core/topology.js';
+
+const LINE = 0.26;
+const LIGHT = (() => { const v = [-0.4, 0.7, 0.6]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+
+export class Renderer3D {
+  constructor(canvas, engine, onTap) {
+    Object.assign(this, { cv: canvas, ctx: canvas.getContext('2d'), engine, topo: engine.topo });
+    this.n = this.topo.n;
+    this.anim = new Animator();
+    this.hint = null; this.dirty = true; this.colors = themeColors();
+    this.yaw = -0.7; this.pitch = 0.55; this.zoom = 1;
+    this.hits = [];
+    this.pointer = new Pointer(canvas, {
+      onTap: (x, y) => { const a = this.pick(x * this.dpr, y * this.dpr); if (a) onTap(a); },
+      onDrag: (dx, dy, fingers) => {
+        if (fingers !== 1) return;
+        this.yaw += dx * 0.009;
+        this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + dy * 0.009));
+        this.dirty = true;
+      },
+      onPinch: (f) => { this.zoom = Math.max(0.5, Math.min(4, this.zoom * f)); this.dirty = true; },
+    });
+    this.onWheel = (e) => { e.preventDefault(); this.zoom = Math.max(0.5, Math.min(4, this.zoom * Math.exp(-e.deltaY * 0.0015))); this.dirty = true; };
+    canvas.addEventListener('wheel', this.onWheel, { passive: false });
+    this.resize();
+  }
+
+  destroy() { this.pointer.destroy(); this.cv.removeEventListener('wheel', this.onWheel); }
+
+  resize() {
+    this.dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const r = this.cv.getBoundingClientRect();
+    this.cv.width = Math.max(1, Math.round(r.width * this.dpr));
+    this.cv.height = Math.max(1, Math.round(r.height * this.dpr));
+    this.dirty = true;
+  }
+
+  fit() { this.zoom = 1; this.yaw = -0.7; this.pitch = 0.55; this.dirty = true; }
+  themeChanged() { this.colors = themeColors(); this.dirty = true; }
+  setHint(a) { this.hint = a; this.dirty = true; }
+  animateExit(a, steps) { this.anim.exit(a, steps); this.dirty = true; }
+  animateBump(a, blocker, steps) { this.anim.bump(a, blocker, steps); this.dirty = true; }
+
+  rot(v) {
+    const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const x1 = v[0] * cy + v[2] * sy, z1 = -v[0] * sy + v[2] * cy;
+    return [x1, v[1] * cp - z1 * sp, v[1] * sp + z1 * cp];
+  }
+  P(p) {
+    const h = this.n / 2, r = this.rot([p[0] - h, p[1] - h, p[2] - h]);
+    return [this.cx + r[0] * this.sc, this.cy - r[1] * this.sc];
+  }
+
+  // index into N6 of the face that contains both points, or -1 (in the air)
+  faceOf(p, q) {
+    for (let f = 0; f < 6; f++) {
+      const nr = N6[f], ax = nr.findIndex((v) => v !== 0), val = nr[ax] > 0 ? this.n : 0;
+      if (Math.abs(p[ax] - val) < 1e-6 && Math.abs(q[ax] - val) < 1e-6) return f;
+    }
+    return -1;
+  }
+
+  pick(x, y) {
+    const tol = Math.max(this.sc * 0.55, 20 * this.dpr);
+    let best = null, bestD = tol;
+    for (const { a, sp } of this.hits) {
+      if (a.state !== 'ACTIVE') continue;
+      for (let i = 1; i < sp.length; i++) {
+        const d = segDist([x, y], sp[i - 1], sp[i]);
+        if (d < bestD) { bestD = d; best = a; }
+      }
+    }
+    return best;
+  }
+
+  render(now) {
+    if (!this.dirty && !this.anim.active && !this.hint) return;
+    this.dirty = false;
+    const c = this.ctx, n = this.n, col = this.colors;
+    const W = this.cv.width, H = this.cv.height;
+    this.cx = W / 2; this.cy = H / 2;
+    this.sc = (Math.min(W, H) * 0.9) / (n * 1.75) * this.zoom;
+    c.clearRect(0, 0, W, H);
+    c.lineCap = 'round'; c.lineJoin = 'round';
+
+    const visible = N6.map((nr) => this.rot(nr)[2] > 1e-6);
+
+    // split every arrow into runs that lie on one face (or in the air)
+    const runs = [[], [], [], [], [], [], []]; // 0..5 faces, 6 = air
+    const heads = [];
+    this.hits = [];
+    for (const a of this.engine.arrows) {
+      const sh = this.anim.shape(a, now);
+      if (!sh) continue;
+      const pts = sh.pts;
+      let cur = null;
+      for (let i = 1; i < pts.length; i++) {
+        let f = this.faceOf(pts[i - 1], pts[i]);
+        if (f < 0) f = 6;
+        if (!cur || cur.f !== f) { cur = { a, sh, f, pts: [pts[i - 1]] }; runs[f].push(cur); }
+        cur.pts.push(pts[i]);
+      }
+      heads.push({ a, sh, pts });
+    }
+
+    for (let f = 0; f < 6; f++) {
+      if (!visible[f]) continue;
+      this.drawFace(f);
+      const list = runs[f];
+      for (const r of list) if (!(r.a.state === 'MOVING' || r.sh.red > 0)) this.drawRun(r, now);
+      for (const r of list) if (r.a.state === 'MOVING' || r.sh.red > 0) this.drawRun(r, now);
+    }
+    for (const r of runs[6]) this.drawRun(r, now);
+    for (const h of heads) this.drawHead(h, visible);
+    if (this.anim.active) this.dirty = true;
+  }
+
+  drawFace(f) {
+    const c = this.ctx, n = this.n, nr = N6[f];
+    const ax = nr.findIndex((v) => v !== 0), u = (ax + 1) % 3, v = (ax + 2) % 3;
+    const val = nr[ax] > 0 ? n : 0;
+    const pt = (i, j) => { const p = [0, 0, 0]; p[ax] = val; p[u] = i; p[v] = j; return this.P(p); };
+    const k = 0.62 + 0.38 * Math.max(0, dot(this.rot(nr), LIGHT));
+    c.fillStyle = shade(this.colors.face, k);
+    c.beginPath();
+    [[0, 0], [n, 0], [n, n], [0, n]].forEach(([i, j], q) => { const [x, y] = pt(i, j); q ? c.lineTo(x, y) : c.moveTo(x, y); });
+    c.closePath(); c.fill();
+    c.strokeStyle = this.colors.faceLine; c.lineWidth = 1 * this.dpr;
+    c.beginPath();
+    for (let i = 1; i < n; i++) {
+      let [x, y] = pt(i, 0); c.moveTo(x, y); [x, y] = pt(i, n); c.lineTo(x, y);
+      [x, y] = pt(0, i); c.moveTo(x, y); [x, y] = pt(n, i); c.lineTo(x, y);
+    }
+    c.stroke();
+  }
+
+  drawRun({ a, sh, pts }, now) {
+    const c = this.ctx, sp = pts.map((p) => this.P(p));
+    this.hits.push({ a, sp });
+    const path = () => { c.beginPath(); sp.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
+    if (this.hint === a) {
+      c.globalAlpha = 0.35 + 0.35 * Math.sin(now / 130);
+      c.strokeStyle = this.colors.accent; c.lineWidth = this.sc * LINE * 2.6; path();
+    }
+    c.globalAlpha = sh.alpha;
+    c.strokeStyle = sh.red > 0 ? mix(a.color, this.colors.danger, sh.red) : a.color;
+    c.lineWidth = Math.max(1.5, this.sc * LINE);
+    path();
+    c.globalAlpha = 1;
+  }
+
+  drawHead({ a, sh, pts }, visible) {
+    const Hp = pts[pts.length - 1], prev = pts[pts.length - 2];
+    let f = prev ? this.faceOf(prev, Hp) : -1;
+    if (f >= 0 && !visible[f]) return;
+    const nrm = f >= 0 ? N6[f] : this.topo.normal(a.cells[a.cells.length - 1]);
+    if (f < 0 && !visible[N6.findIndex((v) => v.every((x, i) => x === nrm[i]))] && sh.alpha > 0.99) return;
+    let u = prev ? norm(Hp.map((v, i) => v - prev[i])) : a.dir;
+    if (!prev || Hp.every((v, i) => Math.abs(v - prev[i]) < 1e-6)) u = a.dir;
+    const w = cross(nrm, u);
+    const tri = [add(Hp, u, 0.42), add(add(Hp, u, -0.08), w, 0.3), add(add(Hp, u, -0.08), w, -0.3)].map((p) => this.P(p));
+    const c = this.ctx;
+    c.globalAlpha = sh.alpha;
+    c.fillStyle = sh.red > 0 ? mix(a.color, this.colors.danger, sh.red) : a.color;
+    c.beginPath(); tri.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill();
+    c.globalAlpha = 1;
+    this.hits.push({ a, sp: [this.P(Hp), tri[0]] });
+  }
+}
