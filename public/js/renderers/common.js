@@ -22,6 +22,9 @@ export function subPath(pts, cum, s0, s1) {
 
 const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 
+// Animation speed multiplier for durations (set from the settings: >1 = slower).
+export const motion = { factor: 1 };
+
 // The arrow moves like a snake: its body slides along its own path, which is
 // extended in a straight line past the head (the escape ray).
 export class Animator {
@@ -38,14 +41,14 @@ export class Animator {
   exit(a, steps) {
     const dl = Math.hypot(...a.dir);
     const total = a.len + steps * dl + 0.8;
-    this.map.set(a.id, { type: 'exit', t0: performance.now(), dur: Math.min(1500, 220 + total * 38), total, ...this.track(a, steps) });
+    this.map.set(a.id, { type: 'exit', t0: performance.now(), dur: Math.min(1500, 220 + total * 38) * motion.factor, total, ...this.track(a, steps) });
   }
 
   bump(a, blocker, steps) {
     const dl = Math.hypot(...a.dir);
     const peak = Math.max(0.15, (steps - 0.62) * dl);
     const now = performance.now();
-    this.map.set(a.id, { type: 'bump', t0: now, dur: 300 + peak * 40, peak, ...this.track(a, steps) });
+    this.map.set(a.id, { type: 'bump', t0: now, dur: (300 + peak * 40) * motion.factor, peak, ...this.track(a, steps) });
     this.flash.set(blocker.id, now);
   }
 
