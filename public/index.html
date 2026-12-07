@@ -45,9 +45,22 @@
     </div>
   </section>
 
+  <section id="levels" class="screen">
+    <header class="bar">
+      <button id="lvBack" class="icon" aria-label="Izbornik">‹</button>
+      <div class="lvl"><span class="lvltext"><b id="lvTitle"></b><small id="lvSub"></small></span></div>
+      <span class="icon-space"></span>
+    </header>
+    <div class="levels-body">
+      <button id="continueBtn" class="primary wide"></button>
+      <p class="hint-text">ili odaberi početnu razinu – igra zatim nastavlja redom</p>
+      <div id="levelGrid"></div>
+    </div>
+  </section>
+
   <section id="game" class="screen">
     <header class="bar">
-      <button id="backBtn" class="icon" aria-label="Izbornik">‹</button>
+      <button id="backBtn" class="icon" aria-label="Odabir razine">‹</button>
       <div class="lvl">
         <button id="prevLvl" class="icon sm" aria-label="Prethodna">‹</button>
         <span class="lvltext"><b id="lvlLabel"></b><small id="tierLabel"></small></span>
@@ -71,7 +84,7 @@
         <div id="ovStars"></div>
         <p id="ovText"></p>
         <button id="ovBtn" class="primary"></button>
-        <button id="ovMenu" class="ghost">Izbornik</button>
+        <button id="ovMenu" class="ghost">Odabir razine</button>
       </div>
     </div>
   </section>

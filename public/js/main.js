@@ -1,5 +1,5 @@
 // Application layer: screens, settings, progress, wiring engine <-> renderer.
-import { MODES, TIERS, generateLevel } from './core/generator.js';
+import { MODES, TIERS, generateLevel, difficulty } from './core/generator.js';
 import { Engine } from './core/engine.js';
 import { Renderer2D } from './renderers/render2d.js';
 import { Renderer3D } from './renderers/render3d.js';
@@ -7,6 +7,7 @@ import { sfx } from './audio.js';
 
 const $ = (s) => document.querySelector(s);
 const SAVE_KEY = 'strelice.save.v2';
+const MAX_LEVEL = 200;
 
 // ---------- settings & progress (auto-saved) ----------
 const save = Object.assign(
@@ -19,9 +20,12 @@ sfx.enabled = save.sound;
 let engine = null, view = null;
 const cv = $('#cv');
 
+// Screens: menu -> levels -> game. Each is a history entry, so the Android
+// back gesture steps back one screen instead of closing the app.
+const DEPTH = { menu: 0, levels: 1, game: 2 };
 function show(id) {
-  // Android back gesture returns to the menu instead of closing the app
-  if (id === 'game' && history.state?.s !== 'game') history.pushState({ s: 'game' }, '');
+  const cur = history.state?.s || 'menu';
+  if (DEPTH[id] > DEPTH[cur]) history.pushState({ s: id }, '');
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
 }
 
@@ -44,7 +48,7 @@ function updateHud() {
   $('#hintCount').textContent = engine.hints;
   $('#hintBtn').disabled = engine.hints <= 0 || !!engine.over;
   $('#prevLvl').disabled = engine.level.id <= 1;
-  $('#nextLvl').disabled = engine.level.id >= save.unlocked[engine.level.mode];
+  $('#nextLvl').disabled = engine.level.id >= MAX_LEVEL;
   $('#left').textContent = engine.remaining();
 }
 
@@ -108,7 +112,7 @@ function applyTheme() {
 function renderMenu() {
   for (const card of document.querySelectorAll('.mode-card')) {
     const m = card.dataset.mode;
-    const done = save.unlocked[m] - 1;
+    const done = solved(m);
     const stars = Object.entries(save.stars).filter(([k]) => k.startsWith(m + '-')).reduce((a, [, v]) => a + v, 0);
     card.querySelector('.progress').textContent = done ? `Riješeno ${done} · ★ ${stars}` : 'Novo';
   }
@@ -119,14 +123,46 @@ function renderMenu() {
   show('menu');
 }
 
+const solved = (m) => Object.keys(save.stars).filter((k) => k.startsWith(m + '-')).length;
+
+// ---------- level select ----------
+let levelsMode = 'flat';
+function renderLevels(mode) {
+  levelsMode = mode;
+  const cur = Math.min(save.current[mode] || 1, MAX_LEVEL);
+  $('#lvTitle').textContent = MODES[mode].name;
+  $('#lvSub').textContent = `Riješeno ${solved(mode)} od ${MAX_LEVEL}`;
+  $('#continueBtn').textContent = save.current[mode] ? `Nastavi · Razina ${cur}` : 'Započni · Razina 1';
+  let html = '', tier = -1;
+  for (let l = 1; l <= MAX_LEVEL; l++) {
+    const t = difficulty(mode, l).tier;
+    if (t !== tier) {
+      if (tier >= 0) html += '</div>';
+      html += `<h3 class="tier-h">${TIERS[t]}</h3><div class="lv-grid">`;
+      tier = t;
+    }
+    const st = save.stars[`${mode}-${l}`] || 0;
+    html += `<button class="lv-btn${st ? ' done' : ''}${l === cur ? ' current' : ''}" data-l="${l}"><b>${l}</b><small>${st ? '★'.repeat(st) + '☆'.repeat(3 - st) : ''}</small></button>`;
+  }
+  $('#levelGrid').innerHTML = html + '</div>';
+  show('levels');
+  $('#levelGrid .current')?.scrollIntoView({ block: 'center' });
+}
+
 function toMenu() { hideOverlay(); view?.destroy(); view = null; renderMenu(); }
-const goBack = () => (history.state?.s === 'game' ? history.back() : toMenu());
+function toLevels() { hideOverlay(); view?.destroy(); view = null; renderLevels(levelsMode); }
+const goBack = () => history.back();
 
 document.querySelectorAll('.mode-card').forEach((card) => card.addEventListener('click', () => {
   sfx.ac();
-  const m = card.dataset.mode;
-  startLevel(m, Math.min(save.current[m] || save.unlocked[m], save.unlocked[m]));
+  renderLevels(card.dataset.mode);
 }));
+$('#continueBtn').onclick = () => startLevel(levelsMode, Math.min(save.current[levelsMode] || 1, MAX_LEVEL));
+$('#levelGrid').addEventListener('click', (e) => {
+  const b = e.target.closest('.lv-btn');
+  if (b) startLevel(levelsMode, Number(b.dataset.l));
+});
+$('#lvBack').onclick = goBack;
 $('#themeBtn').onclick = () => { const k = Object.keys(THEMES); save.theme = k[(k.indexOf(save.theme) + 1) % k.length]; persist(); applyTheme(); renderMenu(); };
 $('#soundBtn').onclick = () => { save.sound = sfx.enabled = !save.sound; persist(); renderMenu(); };
 $('#vibBtn').onclick = () => { save.vibrate = !save.vibrate; persist(); if (save.vibrate) navigator.vibrate?.(40); renderMenu(); };
@@ -143,7 +179,11 @@ new ResizeObserver(() => view?.resize()).observe($('.stage'));
 (function loop(now) { view?.render(now); requestAnimationFrame(loop); })(performance.now());
 
 history.replaceState({ s: 'menu' }, '');
-window.addEventListener('popstate', () => { if ($('#game').classList.contains('active')) toMenu(); });
+window.addEventListener('popstate', () => {
+  const s = history.state?.s || 'menu';
+  if (s === 'menu') toMenu();
+  else if (s === 'levels') toLevels();
+});
 
 applyTheme();
 renderMenu();
