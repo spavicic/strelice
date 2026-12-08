@@ -25,6 +25,17 @@ const easeOut = (t) => 1 - Math.pow(1 - t, 3);
 // Animation speed multiplier for durations (set from the settings: >1 = slower).
 export const motion = { factor: 1 };
 
+// Cube look, chosen in the settings. face/ink null = use theme / arrow colour.
+export const CUBE_STYLES = {
+  classic: { name: 'klasična', face: '#f8f8f6', line: 'rgba(0,0,0,0.045)', edge: 'rgba(0,0,0,0.18)', ink: '#151515',
+    width: 0.15, head: 0.75, danger: '#e03131', hint: '#e03131', light: [0.84, 0.16] },
+  color: { name: 'šarena', face: null, line: null, edge: null, ink: null,
+    width: 0.26, head: 1, danger: null, hint: null, light: [0.62, 0.38] },
+  blueprint: { name: 'nacrt', face: '#1d4f91', line: 'rgba(255,255,255,0.08)', edge: 'rgba(255,255,255,0.35)', ink: '#f4f8ff',
+    width: 0.16, head: 0.8, danger: '#ffb703', hint: '#ffd43b', light: [0.7, 0.3] },
+};
+export const look = { cube: 'classic' };
+
 // The arrow moves like a snake: its body slides along its own path, which is
 // extended in a straight line past the head (the escape ray).
 export class Animator {

@@ -1,10 +1,9 @@
 // Surface-cube renderer: arrows drawn on the six faces of a cube.
 // Drag to rotate, pinch / wheel to zoom. Orthographic projection on a 2D canvas
 // (no 3D library needed): the visible faces of a convex cube never overlap.
-import { Animator, Pointer, themeColors, mix, shade, segDist } from './common.js';
+import { Animator, Pointer, themeColors, mix, shade, segDist, CUBE_STYLES, look } from './common.js';
 import { N6, add, dot } from '../core/topology.js';
 
-const LINE = 0.26;
 const LIGHT = (() => { const v = [-0.4, 0.7, 0.6]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
@@ -58,7 +57,18 @@ export class Renderer3D {
     this.zoom = z; this.dirty = true;
   }
   themeChanged() { this.colors = themeColors(); this.dirty = true; }
-  setHint(a) { this.hint = a; this.dirty = true; }
+  // Show the hinted arrow: turn the cube so the face with its head looks at you.
+  setHint(a) {
+    this.hint = a; this.dirty = true;
+    if (!a) return;
+    const n = this.topo.normal(a.cells[a.cells.length - 1]);
+    let yaw = this.yaw, pitch = 0.45;
+    if (n[1] !== 0) pitch = n[1] > 0 ? 0.8 : -0.8;
+    else yaw = -Math.atan2(n[0], n[2]) + 0.45;
+    while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI;   // shortest way round
+    while (this.yaw - yaw > Math.PI) yaw += 2 * Math.PI;
+    this.turn = { t0: performance.now(), y0: this.yaw, p0: this.pitch, y1: yaw, p1: pitch };
+  }
   animateExit(a, steps) { this.anim.exit(a, steps); this.dirty = true; }
   animateBump(a, blocker, steps) { this.anim.bump(a, blocker, steps); this.dirty = true; }
 
@@ -99,10 +109,23 @@ export class Renderer3D {
     this.dirty = false;
     const c = this.ctx, n = this.n, col = this.colors;
     const W = this.cv.width, H = this.cv.height;
+    if (this.turn) {
+      const t = Math.min(1, (now - this.turn.t0) / 450), e = 1 - Math.pow(1 - t, 3);
+      this.yaw = this.turn.y0 + (this.turn.y1 - this.turn.y0) * e;
+      this.pitch = this.turn.p0 + (this.turn.p1 - this.turn.p0) * e;
+      if (t >= 1) this.turn = null; else this.dirty = true;
+    }
     this.cx = W / 2 + this.panX; this.cy = H / 2 + this.panY;
     this.sc = (Math.min(W, H) * 0.9) / (n * 1.75) * this.zoom;
     c.clearRect(0, 0, W, H);
     c.lineCap = 'round'; c.lineJoin = 'round';
+    // resolve the chosen style against the current theme
+    const st = CUBE_STYLES[look.cube] || CUBE_STYLES.classic;
+    this.st = {
+      ...st,
+      face: st.face || col.face, line: st.line || col.faceLine,
+      danger: st.danger || col.danger, hint: st.hint || col.accent,
+    };
 
     const visible = N6.map((nr) => this.rot(nr)[2] > 1e-6);
 
@@ -141,12 +164,14 @@ export class Renderer3D {
     const ax = nr.findIndex((v) => v !== 0), u = (ax + 1) % 3, v = (ax + 2) % 3;
     const val = nr[ax] > 0 ? n : 0;
     const pt = (i, j) => { const p = [0, 0, 0]; p[ax] = val; p[u] = i; p[v] = j; return this.P(p); };
-    const k = 0.62 + 0.38 * Math.max(0, dot(this.rot(nr), LIGHT));
-    c.fillStyle = shade(this.colors.face, k);
+    const st = this.st;
+    const k = st.light[0] + st.light[1] * Math.max(0, dot(this.rot(nr), LIGHT));
+    c.fillStyle = shade(st.face, k);
     c.beginPath();
     [[0, 0], [n, 0], [n, n], [0, n]].forEach(([i, j], q) => { const [x, y] = pt(i, j); q ? c.lineTo(x, y) : c.moveTo(x, y); });
     c.closePath(); c.fill();
-    c.strokeStyle = this.colors.faceLine; c.lineWidth = 1 * this.dpr;
+    if (st.edge) { c.strokeStyle = st.edge; c.lineWidth = 1.2 * this.dpr; c.stroke(); }
+    c.strokeStyle = st.line; c.lineWidth = 1 * this.dpr;
     c.beginPath();
     for (let i = 1; i < n; i++) {
       let [x, y] = pt(i, 0); c.moveTo(x, y); [x, y] = pt(i, n); c.lineTo(x, y);
@@ -155,17 +180,22 @@ export class Renderer3D {
     c.stroke();
   }
 
+  inkOf(a, sh) {
+    const base = this.hint === a ? this.st.hint : this.st.ink || a.color;
+    return sh.red > 0 ? mix(base, this.st.danger, sh.red) : base;
+  }
+
   drawRun({ a, sh, pts }, now) {
     const c = this.ctx, sp = pts.map((p) => this.P(p));
     this.hits.push({ a, sp });
     const path = () => { c.beginPath(); sp.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
     if (this.hint === a) {
       c.globalAlpha = 0.35 + 0.35 * Math.sin(now / 130);
-      c.strokeStyle = this.colors.accent; c.lineWidth = this.sc * LINE * 2.6; path();
+      c.strokeStyle = this.st.hint; c.lineWidth = this.sc * Math.max(this.st.width * 3, 0.5); path();
     }
     c.globalAlpha = sh.alpha;
-    c.strokeStyle = sh.red > 0 ? mix(a.color, this.colors.danger, sh.red) : a.color;
-    c.lineWidth = Math.max(1.5, this.sc * LINE);
+    c.strokeStyle = this.inkOf(a, sh);
+    c.lineWidth = Math.max(1.2 * this.dpr, this.sc * this.st.width);
     path();
     c.globalAlpha = 1;
   }
@@ -179,10 +209,11 @@ export class Renderer3D {
     let u = prev ? norm(Hp.map((v, i) => v - prev[i])) : a.dir;
     if (!prev || Hp.every((v, i) => Math.abs(v - prev[i]) < 1e-6)) u = a.dir;
     const w = cross(nrm, u);
-    const tri = [add(Hp, u, 0.42), add(add(Hp, u, -0.08), w, 0.3), add(add(Hp, u, -0.08), w, -0.3)].map((p) => this.P(p));
+    const h = this.st.head;
+    const tri = [add(Hp, u, 0.42 * h), add(add(Hp, u, -0.08 * h), w, 0.3 * h), add(add(Hp, u, -0.08 * h), w, -0.3 * h)].map((p) => this.P(p));
     const c = this.ctx;
     c.globalAlpha = sh.alpha;
-    c.fillStyle = sh.red > 0 ? mix(a.color, this.colors.danger, sh.red) : a.color;
+    c.fillStyle = this.inkOf(a, sh);
     c.beginPath(); tri.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill();
     c.globalAlpha = 1;
     this.hits.push({ a, sp: [this.P(Hp), tri[0]] });

@@ -4,7 +4,7 @@ import { Engine } from './core/engine.js';
 import { Renderer2D } from './renderers/render2d.js';
 import { Renderer3D } from './renderers/render3d.js';
 import { sfx } from './audio.js';
-import { motion } from './renderers/common.js';
+import { motion, look, CUBE_STYLES } from './renderers/common.js';
 
 const $ = (s) => document.querySelector(s);
 const SAVE_KEY = 'strelice.save.v2';
@@ -12,7 +12,7 @@ const MAX_LEVEL = 200;
 
 // ---------- settings & progress (auto-saved) ----------
 const save = Object.assign(
-  { unlocked: { flat: 1, diag: 1, cube: 1 }, current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'normal' },
+  { unlocked: { flat: 1, diag: 1, cube: 1 }, current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'normal', cubeStyle: 'classic' },
   (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })(),
 );
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
@@ -22,6 +22,7 @@ sfx.enabled = save.sound;
 const SPEEDS = { slow: ['sporo', 1.7], normal: ['normalno', 1], fast: ['brzo', 0.6], vfast: ['vrlo brzo', 0.35] };
 const applySpeed = () => { motion.factor = (SPEEDS[save.speed] || SPEEDS.normal)[1]; };
 applySpeed();
+look.cube = CUBE_STYLES[save.cubeStyle] ? save.cubeStyle : 'classic';
 
 let engine = null, view = null;
 const cv = $('#cv');
@@ -124,6 +125,7 @@ function renderMenu() {
   }
   $('#themeBtn').textContent = THEMES[save.theme];
   $('#soundBtn').textContent = save.sound ? 'Zvuk: uklj.' : 'Zvuk: isklj.';
+  $('#cubeStyleBtn').textContent = 'Kocka: ' + CUBE_STYLES[look.cube].name;
   $('#speedBtn').textContent = 'Brzina: ' + (SPEEDS[save.speed] || SPEEDS.normal)[0];
   $('#vibBtn').textContent = save.vibrate ? 'Vibracija: uklj.' : 'Vibracija: isklj.';
   $('#ver').textContent = 'v' + (window.APP_VERSION || '?');
@@ -172,6 +174,11 @@ $('#levelGrid').addEventListener('click', (e) => {
 $('#lvBack').onclick = goBack;
 $('#themeBtn').onclick = () => { const k = Object.keys(THEMES); save.theme = k[(k.indexOf(save.theme) + 1) % k.length]; persist(); applyTheme(); renderMenu(); };
 $('#soundBtn').onclick = () => { save.sound = sfx.enabled = !save.sound; persist(); renderMenu(); };
+$('#cubeStyleBtn').onclick = () => {
+  const k = Object.keys(CUBE_STYLES);
+  look.cube = save.cubeStyle = k[(k.indexOf(look.cube) + 1) % k.length];
+  persist(); renderMenu();
+};
 $('#speedBtn').onclick = () => { const k = Object.keys(SPEEDS); save.speed = k[(k.indexOf(save.speed) + 1) % k.length]; persist(); applySpeed(); renderMenu(); };
 $('#vibBtn').onclick = () => { save.vibrate = !save.vibrate; persist(); if (save.vibrate) navigator.vibrate?.(40); renderMenu(); };
 $('#backBtn').onclick = goBack;
