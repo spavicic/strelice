@@ -38,6 +38,7 @@ function show(id) {
 }
 
 function startLevel(mode, level) {
+  $('#oops').classList.remove('show');
   engine = new Engine(generateLevel(mode, level));
   save.current[mode] = level; persist();
   view?.destroy();
@@ -63,12 +64,15 @@ function updateHud() {
 // a random curse pops up (and is spoken) on every collision
 const CURSES = ['Fuck', 'Shit', 'Dammit'];
 function oops() {
+  if (save.curses === false) return;
   const w = CURSES[Math.floor(Math.random() * CURSES.length)];
   sfx.say(w);
   const el = $('#oops');
   el.textContent = w + '!';
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
 }
+// drop the class when done, or the animation replays whenever the game screen is shown again
+$('#oops').addEventListener('animationend', (e) => e.target.classList.remove('show'));
 
 function onTap(a) {
   if (a.busy) return;
@@ -140,6 +144,7 @@ function renderMenu() {
   $('#cubeStyleBtn').textContent = 'Stil: ' + CUBE_STYLES[look.cube].name;
   $('#speedBtn').textContent = 'Brzina: ' + (SPEEDS[save.speed] || SPEEDS.normal)[0];
   $('#vibBtn').textContent = save.vibrate ? 'Vibracija: uklj.' : 'Vibracija: isklj.';
+  $('#curseBtn').textContent = save.curses === false ? 'Psovke: isklj.' : 'Psovke: uklj.';
   $('#ver').textContent = 'v' + (window.APP_VERSION || '?');
   show('menu');
 }
@@ -192,6 +197,7 @@ $('#cubeStyleBtn').onclick = () => {
   persist(); renderMenu();
 };
 $('#speedBtn').onclick = () => { const k = Object.keys(SPEEDS); save.speed = k[(k.indexOf(save.speed) + 1) % k.length]; save.speedChosen = true; persist(); applySpeed(); renderMenu(); };
+$('#curseBtn').onclick = () => { save.curses = save.curses === false; persist(); renderMenu(); };
 $('#vibBtn').onclick = () => { save.vibrate = !save.vibrate; persist(); if (save.vibrate) navigator.vibrate?.(40); renderMenu(); };
 $('#backBtn').onclick = goBack;
 $('#ovMenu').onclick = goBack;
