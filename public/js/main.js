@@ -12,7 +12,7 @@ const MAX_LEVEL = 200;
 
 // ---------- settings & progress (auto-saved) ----------
 const save = Object.assign(
-  { unlocked: { flat: 1, diag: 1, cube: 1 }, current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'normal', cubeStyle: 'classic' },
+  { unlocked: { flat: 1, diag: 1, cube: 1 }, current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic' },
   (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })(),
 );
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
@@ -20,6 +20,7 @@ sfx.enabled = save.sound;
 
 // arrow movement speed: duration multiplier
 const SPEEDS = { slow: ['sporo', 1.7], normal: ['normalno', 1], fast: ['brzo', 0.6], vfast: ['vrlo brzo', 0.35] };
+if (!save.speedChosen) save.speed = 'vfast';
 const applySpeed = () => { motion.factor = (SPEEDS[save.speed] || SPEEDS.normal)[1]; };
 applySpeed();
 look.cube = CUBE_STYLES[save.cubeStyle] ? save.cubeStyle : 'classic';
@@ -125,7 +126,7 @@ function renderMenu() {
   }
   $('#themeBtn').textContent = THEMES[save.theme];
   $('#soundBtn').textContent = save.sound ? 'Zvuk: uklj.' : 'Zvuk: isklj.';
-  $('#cubeStyleBtn').textContent = 'Kocka: ' + CUBE_STYLES[look.cube].name;
+  $('#cubeStyleBtn').textContent = 'Stil: ' + CUBE_STYLES[look.cube].name;
   $('#speedBtn').textContent = 'Brzina: ' + (SPEEDS[save.speed] || SPEEDS.normal)[0];
   $('#vibBtn').textContent = save.vibrate ? 'Vibracija: uklj.' : 'Vibracija: isklj.';
   $('#ver').textContent = 'v' + (window.APP_VERSION || '?');
@@ -179,7 +180,7 @@ $('#cubeStyleBtn').onclick = () => {
   look.cube = save.cubeStyle = k[(k.indexOf(look.cube) + 1) % k.length];
   persist(); renderMenu();
 };
-$('#speedBtn').onclick = () => { const k = Object.keys(SPEEDS); save.speed = k[(k.indexOf(save.speed) + 1) % k.length]; persist(); applySpeed(); renderMenu(); };
+$('#speedBtn').onclick = () => { const k = Object.keys(SPEEDS); save.speed = k[(k.indexOf(save.speed) + 1) % k.length]; save.speedChosen = true; persist(); applySpeed(); renderMenu(); };
 $('#vibBtn').onclick = () => { save.vibrate = !save.vibrate; persist(); if (save.vibrate) navigator.vibrate?.(40); renderMenu(); };
 $('#backBtn').onclick = goBack;
 $('#ovMenu').onclick = goBack;

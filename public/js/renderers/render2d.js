@@ -1,7 +1,5 @@
 // Flat board renderer (modes "flat" and "diag"). Pinch / wheel to zoom, drag to pan.
-import { Animator, Pointer, themeColors, mix, segDist } from './common.js';
-
-const LINE = 0.26; // stroke width in cells
+import { Animator, Pointer, themeColors, mix, segDist, CUBE_STYLES, look } from './common.js';
 
 export class Renderer2D {
   constructor(canvas, engine, onTap) {
@@ -82,14 +80,19 @@ export class Renderer2D {
     if (!this.dirty && !this.anim.active && !this.hint) return;
     this.dirty = false;
     const c = this.ctx, sc = this.scale, { w, h } = this.topo, col = this.colors;
+    // the style chosen in the settings (same as for the cube); null = theme colour
+    const st = CUBE_STYLES[look.cube] || CUBE_STYLES.classic;
+    this.st = { ...st, face: st.face || col.board, dot: st.dot || col.dot,
+      danger: st.danger || col.danger, hint: st.hint || col.accent };
     c.clearRect(0, 0, this.cv.width, this.cv.height);
 
-    c.fillStyle = col.board;
+    c.fillStyle = this.st.face;
     c.beginPath();
     c.roundRect(this.ox - sc * 0.25, this.oy - sc * 0.25, (w + 0.5) * sc, (h + 0.5) * sc, sc * 0.4);
     c.fill();
+    if (st.edge) { c.strokeStyle = st.edge; c.lineWidth = 1.2 * this.dpr; c.stroke(); }
     if (sc > 7 * this.dpr) {
-      c.fillStyle = col.dot;
+      c.fillStyle = this.st.dot;
       const r = Math.max(1, sc * 0.05);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         c.beginPath(); c.arc(this.ox + (x + 0.5) * sc, this.oy + (y + 0.5) * sc, r, 0, 6.2832); c.fill();
@@ -110,17 +113,18 @@ export class Renderer2D {
   drawArrow(a, { pts, alpha, red }, now) {
     const c = this.ctx, sc = this.scale;
     const sp = pts.map((p) => this.S(p));
-    const color = red > 0 ? mix(a.color, this.colors.danger, red) : a.color;
+    const st = this.st, base = this.hint === a && st.ink ? st.hint : st.ink || a.color;
+    const color = red > 0 ? mix(base, st.danger, red) : base;
     c.globalAlpha = alpha;
     if (this.hint === a) {
-      c.strokeStyle = this.colors.accent;
+      c.strokeStyle = st.hint;
       c.globalAlpha = 0.35 + 0.35 * Math.sin(now / 130);
-      c.lineWidth = sc * LINE * 2.6;
+      c.lineWidth = sc * Math.max(st.width * 2.6, 0.5);
       this.stroke(sp);
       c.globalAlpha = alpha;
     }
     c.strokeStyle = color; c.fillStyle = color;
-    c.lineWidth = Math.max(1.5, sc * LINE);
+    c.lineWidth = Math.max(1.5, sc * st.width);
     this.stroke(sp);
     // arrow head, oriented along the last segment
     const [hx, hy] = sp[sp.length - 1];
@@ -128,7 +132,7 @@ export class Renderer2D {
     let dx = hx - px, dy = hy - py;
     if (Math.hypot(dx, dy) < 1e-3) { dx = a.dir[0]; dy = a.dir[1]; }
     const l = Math.hypot(dx, dy); dx /= l; dy /= l;
-    const L = sc * 0.42, W = sc * 0.3;
+    const L = sc * 0.42 * st.head, W = sc * 0.3 * st.head;
     c.beginPath();
     c.moveTo(hx + dx * L, hy + dy * L);
     c.lineTo(hx - dx * sc * 0.08 - dy * W, hy - dy * sc * 0.08 + dx * W);

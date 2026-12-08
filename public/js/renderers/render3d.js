@@ -8,22 +8,40 @@ const LIGHT = (() => { const v = [-0.4, 0.7, 0.6]; const l = Math.hypot(...v); r
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 
+// ---- 3x3 rotation matrices (trackball: the cube turns freely in every direction)
+const mat = (R, v) => [0, 1, 2].map((i) => R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2]);
+const mmul = (A, B) => A.map((row) => [0, 1, 2].map((j) => row[0] * B[0][j] + row[1] * B[1][j] + row[2] * B[2][j]));
+function axisRot([x, y, z], a) { // Rodrigues
+  const c = Math.cos(a), s = Math.sin(a), t = 1 - c;
+  return [[t * x * x + c, t * x * y - s * z, t * x * z + s * y],
+    [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
+    [t * x * z - s * y, t * y * z + s * x, t * z * z + c]];
+}
+function orthonormal(R) { // remove floating-point drift
+  const a = norm(R[0]), b0 = R[1], d = dot(a, b0);
+  const b = norm(b0.map((v, i) => v - d * a[i]));
+  return [a, b, cross(a, b)];
+}
+const START = mmul(axisRot([1, 0, 0], 0.55), axisRot([0, 1, 0], -0.7)); // tilted 3/4 view
+const HINT_VIEW = norm([0.3, 0.35, 0.89]); // where the hinted face ends up
+
 export class Renderer3D {
   constructor(canvas, engine, onTap) {
     Object.assign(this, { cv: canvas, ctx: canvas.getContext('2d'), engine, topo: engine.topo });
     this.n = this.topo.n;
     this.anim = new Animator();
     this.hint = null; this.dirty = true; this.colors = themeColors();
-    this.yaw = -0.7; this.pitch = 0.55; this.zoom = 1; this.panX = 0; this.panY = 0;
+    this.R = START; this.zoom = 1; this.panX = 0; this.panY = 0;
     this.maxZoom = Math.max(4, this.n / 2.5); // big cubes need deeper zoom on phones
     this.hits = [];
     this.pointer = new Pointer(canvas, {
       onTap: (x, y) => { const a = this.pick(x * this.dpr, y * this.dpr); if (a) onTap(a); },
       onDrag: (dx, dy, fingers) => {
         if (fingers === 2) { this.panX += dx * this.dpr; this.panY += dy * this.dpr; this.dirty = true; return; }
-        this.yaw += dx * 0.009;
-        this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch + dy * 0.009));
-        this.dirty = true;
+        // rotate about the screen axes: no limits, the cube can go over the top
+        const k = 0.009;
+        this.R = orthonormal(mmul(mmul(axisRot([0, 1, 0], dx * k), axisRot([1, 0, 0], dy * k)), this.R));
+        this.turn = null; this.dirty = true;
       },
       onPinch: (f, x, y) => this.zoomAt(f, x * this.dpr, y * this.dpr),
     });
@@ -46,7 +64,7 @@ export class Renderer3D {
     this.dirty = true;
   }
 
-  fit() { this.zoom = 1; this.panX = 0; this.panY = 0; this.yaw = -0.7; this.pitch = 0.55; this.dirty = true; }
+  fit() { this.zoom = 1; this.panX = 0; this.panY = 0; this.R = START; this.turn = null; this.dirty = true; }
 
   // zoom keeping the point under the fingers / cursor in place
   zoomAt(f, x, y) {
@@ -62,21 +80,17 @@ export class Renderer3D {
     this.hint = a; this.dirty = true;
     if (!a) return;
     const n = this.topo.normal(a.cells[a.cells.length - 1]);
-    let yaw = this.yaw, pitch = 0.45;
-    if (n[1] !== 0) pitch = n[1] > 0 ? 0.8 : -0.8;
-    else yaw = -Math.atan2(n[0], n[2]) + 0.45;
-    while (yaw - this.yaw > Math.PI) yaw -= 2 * Math.PI;   // shortest way round
-    while (this.yaw - yaw > Math.PI) yaw += 2 * Math.PI;
-    this.turn = { t0: performance.now(), y0: this.yaw, p0: this.pitch, y1: yaw, p1: pitch };
+    // shortest rotation taking the face normal (as seen now) to HINT_VIEW
+    const cur = mat(this.R, n);
+    const axis = cross(cur, HINT_VIEW), s = Math.hypot(...axis);
+    const angle = Math.atan2(s, dot(cur, HINT_VIEW));
+    if (s < 1e-6 || angle < 0.02) return;
+    this.turn = { t0: performance.now(), R0: this.R, axis: axis.map((v) => v / s), angle };
   }
   animateExit(a, steps) { this.anim.exit(a, steps); this.dirty = true; }
   animateBump(a, blocker, steps) { this.anim.bump(a, blocker, steps); this.dirty = true; }
 
-  rot(v) {
-    const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
-    const x1 = v[0] * cy + v[2] * sy, z1 = -v[0] * sy + v[2] * cy;
-    return [x1, v[1] * cp - z1 * sp, v[1] * sp + z1 * cp];
-  }
+  rot(v) { return mat(this.R, v); }
   P(p) {
     const h = this.n / 2, r = this.rot([p[0] - h, p[1] - h, p[2] - h]);
     return [this.cx + r[0] * this.sc, this.cy - r[1] * this.sc];
@@ -111,8 +125,7 @@ export class Renderer3D {
     const W = this.cv.width, H = this.cv.height;
     if (this.turn) {
       const t = Math.min(1, (now - this.turn.t0) / 450), e = 1 - Math.pow(1 - t, 3);
-      this.yaw = this.turn.y0 + (this.turn.y1 - this.turn.y0) * e;
-      this.pitch = this.turn.p0 + (this.turn.p1 - this.turn.p0) * e;
+      this.R = mmul(axisRot(this.turn.axis, this.turn.angle * e), this.turn.R0);
       if (t >= 1) this.turn = null; else this.dirty = true;
     }
     this.cx = W / 2 + this.panX; this.cy = H / 2 + this.panY;
