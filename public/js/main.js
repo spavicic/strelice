@@ -20,7 +20,7 @@ const COLORS = ['#e8590c', '#d6336c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00'
 const freshData = () => ({ levels: 2, history: [] });
 // defaults + migrations for one player's data
 function normalize(d) {
-  d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', history: [] }, d);
+  d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', lives: 3, history: [] }, d);
   d.unlocked = { flat: 1, diag: 1, cube: 1, sphere: 1, ...d.unlocked }; // modes added later
   // v2 levels (1.8.0): Easy/Medium were dropped, old level 31 is about the new level 1.
   // Keep the player's place; old stars belong to boards that no longer exist.
@@ -87,7 +87,9 @@ function show(id) {
 
 function startLevel(mode, level) {
   $('#oops').classList.remove('show');
-  engine = new Engine(generateLevel(mode, level));
+  const lv = generateLevel(mode, level);
+  lv.lives = save.lives; // chosen in the settings
+  engine = new Engine(lv);
   engine.t0 = Date.now(); engine.logged = false;
   save.current[mode] = level; persist();
   view?.destroy();
@@ -215,6 +217,7 @@ function renderSettings() {
   $('#speedBtn').textContent = 'Brzina: ' + (SPEEDS[save.speed] || SPEEDS.normal)[0];
   $('#vibBtn').textContent = save.vibrate ? 'Vibracija: uklj.' : 'Vibracija: isklj.';
   $('#curseBtn').textContent = save.curses === false ? 'Psovke: isklj.' : 'Psovke: uklj.';
+  $('#livesBtn').textContent = 'Životi: ' + save.lives;
 }
 // a setting changed: save, relabel, redraw the board if a game is open
 function changed() { persist(); renderSettings(); if (view) view.dirty = true; }
@@ -376,6 +379,18 @@ $('#cubeStyleBtn').onclick = () => {
 };
 $('#speedBtn').onclick = () => { const k = Object.keys(SPEEDS); save.speed = k[(k.indexOf(save.speed) + 1) % k.length]; save.speedChosen = true; applySpeed(); changed(); };
 $('#curseBtn').onclick = () => { save.curses = save.curses === false; changed(); };
+const LIVES = [3, 5, 7, 10];
+$('#livesBtn').onclick = () => {
+  const old = save.lives;
+  save.lives = LIVES[(LIVES.indexOf(old) + 1) % LIVES.length];
+  // a running game gets the difference right away
+  if (engine && !engine.over && view) {
+    engine.level.lives = save.lives;
+    engine.lives = Math.max(1, engine.lives + save.lives - old);
+    updateHud();
+  }
+  changed();
+};
 $('#vibBtn').onclick = () => { save.vibrate = !save.vibrate; if (save.vibrate) navigator.vibrate?.(40); changed(); };
 $('#backBtn').onclick = goBack;
 $('#ovMenu').onclick = goBack;
