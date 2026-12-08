@@ -60,9 +60,13 @@ function updateHud() {
   $('#left').textContent = engine.remaining();
 }
 
-// "Jebiga!" pops up on every collision
+// a random curse pops up (and is spoken) on every collision
+const CURSES = ['Fuck', 'Shit', 'Dammit'];
 function oops() {
+  const w = CURSES[Math.floor(Math.random() * CURSES.length)];
+  sfx.say(w);
   const el = $('#oops');
+  el.textContent = w + '!';
   el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
 }
 
@@ -79,7 +83,6 @@ function onTap(a) {
     a.busy = true; setTimeout(() => { a.busy = false; }, 450 * motion.factor);
     view.animateBump(a, r.blocker, r.steps);
     sfx.bump();
-    sfx.say('jebiga');
     oops();
     if (save.vibrate) navigator.vibrate?.(70);
     if (engine.over === 'lost') {
