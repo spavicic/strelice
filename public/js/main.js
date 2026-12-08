@@ -8,42 +8,77 @@ import { sfx } from './audio.js';
 import { motion, look, CUBE_STYLES } from './renderers/common.js';
 
 const $ = (s) => document.querySelector(s);
-const SAVE_KEY = 'strelice.save.v2';
+const OLD_SAVE_KEY = 'strelice.save.v2';      // before players (single save)
+const STORE_KEY = 'strelice.players.v1';
 const MAX_LEVEL = 200;
+const HISTORY_MAX = 300;
 
-// ---------- settings & progress (auto-saved) ----------
-const save = Object.assign(
-  { unlocked: { flat: 1, diag: 1, cube: 1 }, current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic' },
-  (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })(),
-);
-save.unlocked = { flat: 1, diag: 1, cube: 1, sphere: 1, ...save.unlocked }; // modes added later
-const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-// v2 levels (1.8.0): Easy/Medium were dropped, old level 31 is about the new level 1.
-// Keep the player's place; old stars belong to boards that no longer exist.
-if ((save.levels || 1) < 2) {
-  for (const m of Object.keys(MODES)) {
-    if (save.current[m]) save.current[m] = Math.max(1, save.current[m] - 30);
-    save.unlocked[m] = Math.max(1, (save.unlocked[m] || 1) - 30);
+// ---------- players: each has own progress, settings and history (auto-saved) ----------
+const AVATARS = ['🦊', '🦄', '🐼', '🐸', '🐯', '🐙', '🐧', '🦁', '🐨', '🐰', '🐻', '🐵', '🐢', '🦉', '🐳', '🐝'];
+const COLORS = ['#e8590c', '#d6336c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#5c7cfa'];
+
+const freshData = () => ({ levels: 2, history: [] });
+// defaults + migrations for one player's data
+function normalize(d) {
+  d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', history: [] }, d);
+  d.unlocked = { flat: 1, diag: 1, cube: 1, sphere: 1, ...d.unlocked }; // modes added later
+  // v2 levels (1.8.0): Easy/Medium were dropped, old level 31 is about the new level 1.
+  // Keep the player's place; old stars belong to boards that no longer exist.
+  if ((d.levels || 1) < 2) {
+    for (const m of Object.keys(MODES)) {
+      if (d.current[m]) d.current[m] = Math.max(1, d.current[m] - 30);
+      d.unlocked[m] = Math.max(1, (d.unlocked[m] || 1) - 30);
+    }
+    d.stars = {};
+    d.levels = 2;
   }
-  save.stars = {};
-  save.levels = 2;
-  persist();
+  if (!d.speedChosen) d.speed = 'vfast';
+  return d;
 }
-sfx.enabled = save.sound;
+
+const store = (() => {
+  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s?.users?.length) return s; } catch { /* new */ }
+  // first start: Ida and Stipica; an existing single save becomes Stipica's
+  let old = null;
+  try { old = JSON.parse(localStorage.getItem(OLD_SAVE_KEY)); } catch { /* none */ }
+  return {
+    active: null, installed: !!old?.installed,
+    users: [
+      { id: 'ida', name: 'Ida', avatar: '🦄', color: '#d6336c', data: freshData() },
+      { id: 'stipica', name: 'Stipica', avatar: '🦊', color: '#e8590c', data: old || freshData() },
+    ],
+  };
+})();
+for (const u of store.users) u.data = normalize(u.data);
+const user = () => store.users.find((u) => u.id === store.active);
+let save = (user() || store.users[0]).data; // the active player's data
+const persist = () => localStorage.setItem(STORE_KEY, JSON.stringify(store));
+persist();
 
 // arrow movement speed: duration multiplier
 const SPEEDS = { slow: ['sporo', 1.7], normal: ['normalno', 1], fast: ['brzo', 0.6], vfast: ['vrlo brzo', 0.35] };
-if (!save.speedChosen) save.speed = 'vfast';
 const applySpeed = () => { motion.factor = (SPEEDS[save.speed] || SPEEDS.normal)[1]; };
-applySpeed();
-look.cube = CUBE_STYLES[save.cubeStyle] ? save.cubeStyle : 'classic';
+// apply the active player's settings
+function applySettings() {
+  sfx.enabled = save.sound;
+  applySpeed();
+  look.cube = CUBE_STYLES[save.cubeStyle] ? save.cubeStyle : 'classic';
+  applyTheme();
+  if (view) view.dirty = true;
+}
+function switchUser(id) {
+  store.active = id;
+  save = user().data;
+  persist();
+  applySettings();
+}
 
 let engine = null, view = null;
 const cv = $('#cv');
 
 // Screens: menu -> levels -> game. Each is a history entry, so the Android
 // back gesture steps back one screen instead of closing the app.
-const DEPTH = { menu: 0, levels: 1, game: 2 };
+const DEPTH = { menu: 0, players: 1, history: 1, levels: 1, game: 2 };
 function show(id) {
   const cur = history.state?.s || 'menu';
   if (DEPTH[id] > DEPTH[cur]) history.pushState({ s: id }, '');
@@ -53,6 +88,7 @@ function show(id) {
 function startLevel(mode, level) {
   $('#oops').classList.remove('show');
   engine = new Engine(generateLevel(mode, level));
+  engine.t0 = Date.now(); engine.logged = false;
   save.current[mode] = level; persist();
   view?.destroy();
   show('game');
@@ -105,6 +141,7 @@ function onTap(a) {
     if (save.vibrate) navigator.vibrate?.(70);
     if (engine.over === 'lost') {
       const lv = engine.level;
+      logGame('l');
       setTimeout(() => { sfx.lose(); overlay('Ups!', 'Nestalo ti je života.', 'Pokušaj ponovo', () => startLevel(lv.mode, lv.id)); }, 700);
     }
   }
@@ -118,11 +155,22 @@ function win() {
   save.stars[k] = Math.max(save.stars[k] || 0, stars);
   save.unlocked[lv.mode] = Math.max(save.unlocked[lv.mode], lv.id + 1);
   save.current[lv.mode] = lv.id + 1;
+  logGame('w', stars);
   persist();
   setTimeout(() => {
     sfx.win();
     overlay('Bravo!', `Razina ${lv.id} riješena`, 'Sljedeća razina', () => startLevel(lv.mode, lv.id + 1), stars);
   }, 650);
+}
+
+// one line in the player's history per finished level
+function logGame(result, stars = 0) {
+  if (engine.logged) return;
+  engine.logged = true;
+  const lv = engine.level;
+  save.history.unshift({ t: Date.now(), m: lv.mode, l: lv.id, r: result, s: stars, d: Math.round((Date.now() - engine.t0) / 1000), x: lv.lives - engine.lives });
+  save.history.length = Math.min(save.history.length, HISTORY_MAX);
+  persist();
 }
 
 function overlay(title, text, btn, action, stars = null) {
@@ -153,15 +201,126 @@ function renderMenu() {
     const stars = Object.entries(save.stars).filter(([k]) => k.startsWith(m + '-')).reduce((a, [, v]) => a + v, 0);
     card.querySelector('.progress').textContent = done ? `Riješeno ${done} · ★ ${stars}` : 'Novo';
   }
+  const u = user();
+  $('#who').innerHTML = u ? `${avatar(u)}<span><b>${esc(u.name)}</b><small>promijeni igrača</small></span>` : '';
+  renderSettings();
+  $('#ver').textContent = 'v' + (window.APP_VERSION || '?');
+  show('menu');
+}
+
+function renderSettings() {
   $('#themeBtn').textContent = THEMES[save.theme];
   $('#soundBtn').textContent = save.sound ? 'Zvuk: uklj.' : 'Zvuk: isklj.';
   $('#cubeStyleBtn').textContent = 'Stil: ' + CUBE_STYLES[look.cube].name;
   $('#speedBtn').textContent = 'Brzina: ' + (SPEEDS[save.speed] || SPEEDS.normal)[0];
   $('#vibBtn').textContent = save.vibrate ? 'Vibracija: uklj.' : 'Vibracija: isklj.';
   $('#curseBtn').textContent = save.curses === false ? 'Psovke: isklj.' : 'Psovke: uklj.';
-  $('#ver').textContent = 'v' + (window.APP_VERSION || '?');
-  show('menu');
 }
+// a setting changed: save, relabel, redraw the board if a game is open
+function changed() { persist(); renderSettings(); if (view) view.dirty = true; }
+
+// ---------- settings during a game: the same chips in a bottom sheet ----------
+function openSheet() {
+  $('#sheetBody').appendChild($('#settings'));
+  $('#sheet').classList.remove('hidden');
+}
+function closeSheet() {
+  if ($('#sheet').classList.contains('hidden')) return;
+  $('#sheet').classList.add('hidden');
+  $('#settingsHome').appendChild($('#settings'));
+}
+$('#gearBtn').onclick = openSheet;
+$('#sheetClose').onclick = closeSheet;
+$('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeSheet(); });
+
+// ---------- players ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const avatar = (u, big = false) => `<span class="avatar${big ? ' big' : ''}" style="--c:${u.color}">${u.avatar}</span>`;
+const totalStars = (d) => Object.values(d.stars).reduce((a, v) => a + v, 0);
+
+function renderPlayers() {
+  $('#plTitle').textContent = store.active ? 'Igrači' : 'Tko igra?';
+  $('#plBack').classList.toggle('invisible', !store.active);
+  $('#playerList').innerHTML = store.users.map((u) => `
+    <div class="player${u.id === store.active ? ' on' : ''}" data-id="${u.id}">
+      ${avatar(u, true)}
+      <b>${esc(u.name)}</b>
+      <small>★ ${totalStars(u.data)} · ${u.data.history.length} igara</small>
+      ${store.users.length > 1 ? `<button class="del" data-del="${u.id}" aria-label="Obriši">×</button>` : ''}
+    </div>`).join('') + '<button class="player add" id="addPlayer"><span class="avatar big plus">+</span><b>Dodaj igrača</b></button>';
+  $('#newPlayer').classList.add('hidden');
+  show('players');
+}
+
+let newAvatar = AVATARS[0];
+function openNewPlayer() {
+  const used = new Set(store.users.map((u) => u.avatar));
+  newAvatar = AVATARS.find((a) => !used.has(a)) || AVATARS[0];
+  $('#npName').value = '';
+  $('#npAvatars').innerHTML = AVATARS.map((a) => `<button class="pick${a === newAvatar ? ' on' : ''}" data-a="${a}">${a}</button>`).join('');
+  $('#newPlayer').classList.remove('hidden');
+  $('#npName').focus();
+}
+$('#npAvatars').addEventListener('click', (e) => {
+  const b = e.target.closest('.pick');
+  if (!b) return;
+  newAvatar = b.dataset.a;
+  for (const x of $('#npAvatars').children) x.classList.toggle('on', x === b);
+});
+$('#npSave').onclick = () => {
+  const name = $('#npName').value.trim().slice(0, 20);
+  if (!name) { $('#npName').focus(); return; }
+  const id = 'u' + Date.now().toString(36);
+  store.users.push({ id, name, avatar: newAvatar, color: COLORS[store.users.length % COLORS.length], data: normalize(freshData()) });
+  persist();
+  renderPlayers();
+};
+$('#npCancel').onclick = () => $('#newPlayer').classList.add('hidden');
+$('#playerList').addEventListener('click', (e) => {
+  if (e.target.closest('#addPlayer')) { openNewPlayer(); return; }
+  const del = e.target.closest('[data-del]');
+  if (del) {
+    const u = store.users.find((x) => x.id === del.dataset.del);
+    if (!confirm(`Obrisati igrača ${u.name}? Njegov napredak i povijest bit će izgubljeni.`)) return;
+    store.users = store.users.filter((x) => x !== u);
+    if (store.active === u.id) { store.active = null; save = store.users[0].data; }
+    persist();
+    renderPlayers();
+    return;
+  }
+  const p = e.target.closest('.player[data-id]');
+  if (p) { switchUser(p.dataset.id); goBack(); }
+});
+$('#who').onclick = renderPlayers;
+$('#plBack').onclick = () => goBack();
+
+// ---------- history ----------
+function fmtTime(s) { return s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function fmtDate(t) {
+  const d = new Date(t), today = new Date();
+  const hm = `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return d.toDateString() === today.toDateString() ? `danas ${hm}` : `${d.getDate()}.${d.getMonth() + 1}. ${hm}`;
+}
+function renderHistory() {
+  const u = user(), h = save.history;
+  $('#hiWho').innerHTML = `${avatar(u)}<b>${esc(u.name)}</b>`;
+  const wins = h.filter((e) => e.r === 'w').length;
+  const time = h.reduce((a, e) => a + e.d, 0);
+  $('#hiStats').innerHTML = `
+    <div><b>${h.length}</b><small>odigrano</small></div>
+    <div><b>${wins}</b><small>riješeno</small></div>
+    <div><b>${h.length ? Math.round((100 * wins) / h.length) : 0} %</b><small>uspjeh</small></div>
+    <div><b>${fmtTime(time)}</b><small>vrijeme</small></div>` +
+    Object.keys(MODES).map((m) => `<div class="mode-stat"><b>${MODES[m].name}</b><small>riješeno ${solved(m)} · ★ ${Object.entries(save.stars).filter(([k]) => k.startsWith(m + '-')).reduce((a, [, v]) => a + v, 0)} · sada razina ${save.current[m] || 1}</small></div>`).join('');
+  $('#hiList').innerHTML = h.length ? h.map((e) => `
+    <li class="${e.r === 'w' ? 'won' : 'lost'}">
+      <span class="res">${e.r === 'w' ? '★'.repeat(e.s) + '☆'.repeat(3 - e.s) : '✗'}</span>
+      <span class="what"><b>${MODES[e.m].name} · Razina ${e.l}</b><small>${fmtDate(e.t)} · ${fmtTime(e.d)}${e.x ? ` · −${e.x} ♥` : ''}</small></span>
+    </li>`).join('') : '<li class="empty">Još nema odigranih razina.</li>';
+  show('history');
+}
+$('#historyBtn').onclick = renderHistory;
+$('#hiBack').onclick = () => goBack();
 
 const solved = (m) => Object.keys(save.stars).filter((k) => k.startsWith(m + '-')).length;
 
@@ -189,8 +348,13 @@ function renderLevels(mode) {
   $('#levelGrid .current')?.scrollIntoView({ block: 'center' });
 }
 
-function toMenu() { hideOverlay(); view?.destroy(); view = null; renderMenu(); }
-function toLevels() { hideOverlay(); view?.destroy(); view = null; renderLevels(levelsMode); }
+function leaveGame() { closeSheet(); hideOverlay(); view?.destroy(); view = null; }
+function toMenu() {
+  leaveGame();
+  if (!user()) switchUser(store.users[0].id); // backed out of "Tko igra?"
+  renderMenu();
+}
+function toLevels() { leaveGame(); renderLevels(levelsMode); }
 const goBack = () => history.back();
 
 document.querySelectorAll('.mode-card').forEach((card) => card.addEventListener('click', () => {
@@ -203,16 +367,16 @@ $('#levelGrid').addEventListener('click', (e) => {
   if (b) startLevel(levelsMode, Number(b.dataset.l));
 });
 $('#lvBack').onclick = goBack;
-$('#themeBtn').onclick = () => { const k = Object.keys(THEMES); save.theme = k[(k.indexOf(save.theme) + 1) % k.length]; persist(); applyTheme(); renderMenu(); };
-$('#soundBtn').onclick = () => { save.sound = sfx.enabled = !save.sound; persist(); renderMenu(); };
+$('#themeBtn').onclick = () => { const k = Object.keys(THEMES); save.theme = k[(k.indexOf(save.theme) + 1) % k.length]; applyTheme(); changed(); };
+$('#soundBtn').onclick = () => { save.sound = sfx.enabled = !save.sound; changed(); };
 $('#cubeStyleBtn').onclick = () => {
   const k = Object.keys(CUBE_STYLES);
   look.cube = save.cubeStyle = k[(k.indexOf(look.cube) + 1) % k.length];
-  persist(); renderMenu();
+  changed();
 };
-$('#speedBtn').onclick = () => { const k = Object.keys(SPEEDS); save.speed = k[(k.indexOf(save.speed) + 1) % k.length]; save.speedChosen = true; persist(); applySpeed(); renderMenu(); };
-$('#curseBtn').onclick = () => { save.curses = save.curses === false; persist(); renderMenu(); };
-$('#vibBtn').onclick = () => { save.vibrate = !save.vibrate; persist(); if (save.vibrate) navigator.vibrate?.(40); renderMenu(); };
+$('#speedBtn').onclick = () => { const k = Object.keys(SPEEDS); save.speed = k[(k.indexOf(save.speed) + 1) % k.length]; save.speedChosen = true; applySpeed(); changed(); };
+$('#curseBtn').onclick = () => { save.curses = save.curses === false; changed(); };
+$('#vibBtn').onclick = () => { save.vibrate = !save.vibrate; if (save.vibrate) navigator.vibrate?.(40); changed(); };
 $('#backBtn').onclick = goBack;
 $('#ovMenu').onclick = goBack;
 $('#restartBtn').onclick = () => startLevel(engine.level.mode, engine.level.id);
@@ -232,8 +396,9 @@ window.addEventListener('popstate', () => {
   else if (s === 'levels') toLevels();
 });
 
-applyTheme();
+applySettings();
 renderMenu();
+if (!user()) renderPlayers(); // first start: who is playing?
 
 // ---------- "Install game" button ----------
 // Chrome on Android fires beforeinstallprompt when the game can be installed;
@@ -241,7 +406,7 @@ renderMenu();
 // short instructions instead. Hidden when already running as an installed app.
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function updateInstall() {
-  $('#installBox').classList.toggle('hidden', standalone() || !!save.installed);
+  $('#installBox').classList.toggle('hidden', standalone() || !!store.installed);
 }
 $('#installBtn').onclick = async () => {
   const p = window.__installPrompt;
@@ -249,7 +414,7 @@ $('#installBtn').onclick = async () => {
     p.prompt();
     const { outcome } = await p.userChoice;
     window.__installPrompt = null;
-    if (outcome === 'accepted') { save.installed = true; persist(); updateInstall(); }
+    if (outcome === 'accepted') { store.installed = true; persist(); updateInstall(); }
     return;
   }
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -258,8 +423,8 @@ $('#installBtn').onclick = async () => {
     : 'U izborniku preglednika (⋮ gore desno) odaberi „Instaliraj aplikaciju” ili „Dodaj na početni zaslon”.';
   $('#installHelp').classList.remove('hidden');
 };
-addEventListener('installable', () => { save.installed = false; persist(); updateInstall(); });
-addEventListener('appinstalled', () => { save.installed = true; persist(); updateInstall(); });
+addEventListener('installable', () => { store.installed = false; persist(); updateInstall(); });
+addEventListener('appinstalled', () => { store.installed = true; persist(); updateInstall(); });
 updateInstall();
 
 // ---------- service worker: offline play + one-tap updates ----------

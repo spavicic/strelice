@@ -26,6 +26,15 @@ do 90 %), uz provjeru rješivosti za svaku. Ocjena je
 prosjek (preostale + 1) / (slobodne + 1) kroz cijelu igru. Mjerenje:
 `node tools/analyze.mjs`.
 
+## Igrači
+
+Svaki igrač (avatar + ime) ima svoj napredak, zvjezdice, postavke i povijest
+odigranih razina (rezultat, vrijeme, izgubljeni životi; zadnjih 300). Pri prvom
+pokretanju postoje Ida i Stipica (Stipica preuzima napredak iz starijih verzija);
+novi se dodaju na ekranu Igrači. Sve se sprema lokalno na uređaju
+(`localStorage`, ključ `strelice.players.v1`). Postavke se mogu mijenjati i
+tijekom igre (gumb ⚙).
+
 ## Pokretanje lokalno
 
 Treba samo Node.js (nema npm paketa ni build koraka).

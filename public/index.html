@@ -12,7 +12,11 @@
   <link rel="stylesheet" href="css/style.css">
   <script>
     // apply the saved theme before first paint
-    try { const t = JSON.parse(localStorage.getItem('strelice.save.v2') || '{}').theme; if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch {}
+    try {
+      const s = JSON.parse(localStorage.getItem('strelice.players.v1') || 'null');
+      const t = s ? (s.users.find((u) => u.id === s.active) || s.users[0]).data.theme : JSON.parse(localStorage.getItem('strelice.save.v2') || '{}').theme;
+      if (t && t !== 'auto') document.documentElement.dataset.theme = t;
+    } catch {}
     // catch the install prompt early (it can fire before the app module runs)
     addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); window.__installPrompt = e; dispatchEvent(new Event('installable')); });
   </script>
@@ -22,6 +26,10 @@
 <body>
   <section id="menu" class="screen active">
     <div class="menu-inner">
+      <div class="menu-top">
+        <button id="who" class="who"></button>
+        <button id="historyBtn" class="chip">Povijest</button>
+      </div>
       <h1 class="logo">Strel<span>ice</span></h1>
       <p class="tag">Dodirni strelicu – ako joj je put do ruba slobodan, izmigoljit će van.<br>Očisti cijelu ploču. Svaki sudar košta život.</p>
       <div id="installBox" class="install hidden">
@@ -46,15 +54,44 @@
           <span class="mt"><b>Kugla</b><small>Strelice po površini kugle</small><em class="progress"></em></span>
         </button>
       </div>
-      <div class="settings">
+      <div id="settingsHome"><div id="settings" class="settings">
         <button id="themeBtn" class="chip"></button>
         <button id="soundBtn" class="chip"></button>
         <button id="vibBtn" class="chip"></button>
         <button id="curseBtn" class="chip"></button>
         <button id="speedBtn" class="chip"></button>
         <button id="cubeStyleBtn" class="chip"></button>
-      </div>
+      </div></div>
       <div class="menu-foot"><span id="ver"></span></div>
+    </div>
+  </section>
+
+  <section id="players" class="screen">
+    <header class="bar">
+      <button id="plBack" class="icon" aria-label="Izbornik">‹</button>
+      <div class="lvl"><span class="lvltext"><b id="plTitle">Igrači</b><small>svaki igrač ima svoj napredak i povijest</small></span></div>
+      <span class="icon-space"></span>
+    </header>
+    <div class="players-body">
+      <div id="playerList" class="player-list"></div>
+      <div id="newPlayer" class="new-player hidden">
+        <h3>Novi igrač</h3>
+        <input id="npName" maxlength="20" placeholder="Ime" autocomplete="off">
+        <div id="npAvatars" class="avatar-picks"></div>
+        <div class="np-actions"><button id="npCancel" class="ghost">Odustani</button><button id="npSave" class="primary">Dodaj</button></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="history" class="screen">
+    <header class="bar">
+      <button id="hiBack" class="icon" aria-label="Izbornik">‹</button>
+      <div class="lvl"><span class="lvltext hi-who" id="hiWho"></span></div>
+      <span class="icon-space"></span>
+    </header>
+    <div class="history-body">
+      <div id="hiStats" class="hi-stats"></div>
+      <ul id="hiList" class="hi-list"></ul>
     </div>
   </section>
 
@@ -88,10 +125,17 @@
     </div>
     <footer class="bar bottom">
       <span class="left">Preostalo: <b id="left"></b></span>
+      <button id="gearBtn" class="icon" aria-label="Postavke">⚙</button>
       <button id="fitBtn" class="icon" aria-label="Centriraj">⤢</button>
       <button id="hintBtn" class="icon" aria-label="Pomoć">?<sup id="hintCount"></sup></button>
       <button id="restartBtn" class="icon" aria-label="Ponovo">↻</button>
     </footer>
+    <div id="sheet" class="sheet hidden">
+      <div class="sheet-card">
+        <div class="sheet-head"><b>Postavke</b><button id="sheetClose" class="ghost small">Zatvori</button></div>
+        <div id="sheetBody"></div>
+      </div>
+    </div>
     <div id="overlay" class="overlay hidden">
       <div class="card">
         <h2 id="ovTitle"></h2>
