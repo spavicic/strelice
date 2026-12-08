@@ -4,26 +4,26 @@
 import { Animator, Pointer, themeColors, mix, shade, segDist, CUBE_STYLES, look } from './common.js';
 import { N6, add, dot } from '../core/topology.js';
 
-const LIGHT = (() => { const v = [-0.4, 0.7, 0.6]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+export const LIGHT = (() => { const v = [-0.4, 0.7, 0.6]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
+export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const norm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
 
 // ---- 3x3 rotation matrices (trackball: the cube turns freely in every direction)
-const mat = (R, v) => [0, 1, 2].map((i) => R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2]);
-const mmul = (A, B) => A.map((row) => [0, 1, 2].map((j) => row[0] * B[0][j] + row[1] * B[1][j] + row[2] * B[2][j]));
-function axisRot([x, y, z], a) { // Rodrigues
+export const mat = (R, v) => [0, 1, 2].map((i) => R[i][0] * v[0] + R[i][1] * v[1] + R[i][2] * v[2]);
+export const mmul = (A, B) => A.map((row) => [0, 1, 2].map((j) => row[0] * B[0][j] + row[1] * B[1][j] + row[2] * B[2][j]));
+export function axisRot([x, y, z], a) { // Rodrigues
   const c = Math.cos(a), s = Math.sin(a), t = 1 - c;
   return [[t * x * x + c, t * x * y - s * z, t * x * z + s * y],
     [t * x * y + s * z, t * y * y + c, t * y * z - s * x],
     [t * x * z - s * y, t * y * z + s * x, t * z * z + c]];
 }
-function orthonormal(R) { // remove floating-point drift
+export function orthonormal(R) { // remove floating-point drift
   const a = norm(R[0]), b0 = R[1], d = dot(a, b0);
   const b = norm(b0.map((v, i) => v - d * a[i]));
   return [a, b, cross(a, b)];
 }
-const START = mmul(axisRot([1, 0, 0], 0.55), axisRot([0, 1, 0], -0.7)); // tilted 3/4 view
-const HINT_VIEW = norm([0.3, 0.35, 0.89]); // where the hinted face ends up
+export const START = mmul(axisRot([1, 0, 0], 0.55), axisRot([0, 1, 0], -0.7)); // tilted 3/4 view
+export const HINT_VIEW = norm([0.3, 0.35, 0.89]); // where the hinted face ends up
 
 export class Renderer3D {
   constructor(canvas, engine, onTap) {

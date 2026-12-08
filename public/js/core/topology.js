@@ -1,6 +1,6 @@
 // Board topologies. The game rules only talk to these methods, so the same
-// engine, generator and solver run on a flat grid, a diagonal grid and the
-// surface of a cube.
+// engine, generator and solver run on a flat grid, a diagonal grid, the
+// surface of a cube and the surface of a sphere.
 //
 //   size              number of cells (cells are integer ids 0..size-1)
 //   pos(c)            geometric centre of a cell ([x,y] or [x,y,z])
@@ -10,6 +10,7 @@
 //   rayStep(c, d)     neighbour along the escape ray, never wrapping (-1 = off the board)
 //   diagEdge(c, d)    for a diagonal move: key of the crossed square side, else null
 //   pathPoints(cells) polyline through the cells (adds cube-edge points)
+//   extend(a, k)      (optional) point k steps past the head on the way out
 
 export const add = (a, b, s = 1) => a.map((v, i) => v + b[i] * s);
 export const neg = (a) => a.map((v) => -v);
@@ -97,6 +98,78 @@ export class CubeTopology {
   }
 }
 
+// Surface of a sphere, gridded by meridians and parallels. Six meridians (every
+// 60°), the equator and the two polar circles (±60°) are borders: they cut the
+// surface into 12 regions of k x k cells. An arrow body may bend across a
+// border, but its escape ray stops there and the arrow flies off the sphere
+// along the tangent (like the cube edges). The polar caps hold no cells.
+// Cells: column i (longitude, wraps around), row j (latitude). Directions are
+// [1,0] east, [-1,0] west, [0,1] north, [0,-1] south.
+export const SPHERE = { sectors: 6, lat: Math.PI / 3 };
+export class SphereTopology {
+  constructor(k) {
+    const W = SPHERE.sectors * k, H = 2 * k;
+    // radius chosen so a cell on the equator is 1 x 1
+    Object.assign(this, { kind: 'sphere', k, W, H, size: W * H, R: W / (2 * Math.PI), n: H });
+  }
+  ij(c) { return [c % this.W, Math.floor(c / this.W)]; }
+  region(i, j) { return Math.floor(i / this.k) + SPHERE.sectors * Math.floor(j / this.k); }
+  // grid coordinates (u along columns, v along rows; cell centres at +0.5) -> 3D
+  sph(u, v) {
+    const lon = (u / this.W) * 2 * Math.PI, lat = -SPHERE.lat + (v / this.H) * 2 * SPHERE.lat;
+    const r = this.R, cl = Math.cos(lat);
+    return [r * cl * Math.sin(lon), r * Math.sin(lat), r * cl * Math.cos(lon)];
+  }
+  pos(c) { const [i, j] = this.ij(c); return this.sph(i + 0.5, j + 0.5); }
+  normal(c) { return this.pos(c).map((v) => v / this.R); }
+  dirsAt() { return O4; }
+  walk(c, d) {
+    const [i, j] = this.ij(c), j2 = j + d[1];
+    if (j2 < 0 || j2 >= this.H) return null; // polar cap
+    return { cell: j2 * this.W + ((i + d[0] + this.W) % this.W), d };
+  }
+  rayStep(c, d) {
+    const w = this.walk(c, d);
+    if (!w) return -1;
+    const [i, j] = this.ij(c), [i2, j2] = this.ij(w.cell);
+    return this.region(i, j) === this.region(i2, j2) ? w.cell : -1;
+  }
+  diagEdge() { return null; }
+  edgeBetween() { return null; }
+  // cell centres plus a midpoint per step, so straight runs follow the curve
+  pathPoints(cells) {
+    const [i0, j0] = this.ij(cells[0]);
+    let u = i0 + 0.5, v = j0 + 0.5;
+    const pts = [this.sph(u, v)];
+    for (let n = 1; n < cells.length; n++) {
+      const [a] = this.ij(cells[n - 1]), [b, jb] = this.ij(cells[n]);
+      let du = b - a;
+      if (du > 1) du -= this.W; else if (du < -1) du += this.W;
+      const dv = jb + 0.5 - v;
+      pts.push(this.sph(u + du / 2, v + dv / 2));
+      u += du; v += dv;
+      pts.push(this.sph(u, v));
+    }
+    return pts;
+  }
+  // Exit path: along the grid line up to the region border, then straight on
+  // along the tangent there (1 unit per step in the air).
+  extend(a, k) {
+    const [i, j] = this.ij(a.cells[a.cells.length - 1]), [dx, dy] = a.dir;
+    const u0 = i + 0.5, v0 = j + 0.5;
+    // distance (in steps) from the head to the border it is heading for
+    const lo = (x) => Math.floor(x / this.k) * this.k;
+    const toB = dx > 0 ? lo(i) + this.k - u0 : dx < 0 ? u0 - lo(i) : dy > 0 ? lo(j) + this.k - v0 : v0 - lo(j);
+    if (k <= toB) return this.sph(u0 + dx * k, v0 + dy * k);
+    const bu = u0 + dx * toB, bv = v0 + dy * toB, b = this.sph(bu, bv);
+    const e = 1e-3, b2 = this.sph(bu + dx * e, bv + dy * e);
+    const t = b2.map((x, q) => x - b[q]), l = Math.hypot(...t);
+    return b.map((x, q) => x + (t[q] / l) * (k - toB));
+  }
+}
+
 export function makeTopology(mode, size) {
-  return mode === 'cube' ? new CubeTopology(size) : new FlatTopology(size, size, mode === 'diag');
+  if (mode === 'cube') return new CubeTopology(size);
+  if (mode === 'sphere') return new SphereTopology(size);
+  return new FlatTopology(size, size, mode === 'diag');
 }

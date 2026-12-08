@@ -36,7 +36,7 @@ function analyseFree(topo, arrows, a) {
 }
 
 const LEVELS = [1, 25, 50, 51, 75, 100, 101, 125, 150, 151, 175, 200];
-for (const mode of ['flat', 'diag', 'cube']) {
+for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
   console.log(`\n${mode.padEnd(5)} lvl  tier        size arrows  len turns free@start depth score/target   ms`);
   for (const id of LEVELS) {
     const t0 = performance.now();

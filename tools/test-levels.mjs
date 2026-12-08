@@ -7,7 +7,7 @@ const LEVELS = Number(process.argv[2] || 200);
 let bad = 0;
 const fail = (...m) => { bad++; console.log('FAIL', ...m); };
 
-for (const mode of ['flat', 'diag', 'cube']) {
+for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
   const rows = [];
   const t0 = performance.now();
   for (let level = 1; level <= LEVELS; level++) {
@@ -28,10 +28,10 @@ for (const mode of ['flat', 'diag', 'cube']) {
     if (lv.arrows.length < 2) fail(mode, level, 'too few arrows');
     if ([1, 25, 50, 75, 100, 125, 150, 175, 200].includes(level)) {
       const d = difficulty(mode, level);
-      rows.push(`${level}:${TIERS[d.tier][0]} ${lv.size}${mode === 'cube' ? '³' : '²'} ${lv.arrows.length}a ${Math.round((100 * cellsUsed) / topo.size)}%`);
+      rows.push(`${level}:${TIERS[d.tier][0]} ${lv.size}${mode === 'cube' ? '³' : mode === 'sphere' ? 'k' : '²'} ${lv.arrows.length}a ${Math.round((100 * cellsUsed) / topo.size)}%`);
     }
   }
   console.log(mode.padEnd(5), `${Math.round(performance.now() - t0)}ms`, '|', rows.join(' | '));
 }
 if (bad) { console.error(bad, 'problems'); process.exit(1); }
-console.log(`all ${LEVELS * 3} levels valid and solvable`);
+console.log(`all ${LEVELS * 4} levels valid and solvable`);

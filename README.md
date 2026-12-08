@@ -11,6 +11,7 @@ putanji. Ako je put blokiran, gubiš život. Cilj: očistiti ploču.
 | **Ravno** | segmenti samo vodoravno / okomito, zavoji od 90° |
 | **Koso** | uz to i dijagonalni segmenti (zavoji 45° / 90°); dijagonale se ne smiju križati |
 | **Kocka 3D** | strelice po 6 površina kocke, tijela smiju prelaziti preko bridova. Izlaz je *tangencijalan*: zraka ide po licu na kojem je vrh, a na bridu strelica odleti s kocke ravno van. Kocka se okreće prstom. |
+| **Kugla 3D** | strelice po kugli, po meridijanima i paralelama. Granice (6 meridijana svakih 60°, ekvator i polarni krugovi na ±60°) dijele kuglu na 12 područja k×k polja; zraka staje na granici i strelica odleti po tangenti. Polarne kape su prazne. |
 
 Razine se generiraju proceduralno (seed = način + broj razine), pa se ništa ne
 sprema osim napretka. 200 razina u četiri kategorije po 50: Teško → Vrlo teško →
@@ -87,12 +88,13 @@ Logika igre je potpuno odvojena od prikaza:
 ```
 public/
   js/core/          ← jezgra (bez DOM-a, radi i u Node testovima)
-    topology.js     ploča: ravna, dijagonalna, površina kocke (susjedi, zraka, prijelaz brida)
+    topology.js     ploča: ravna, dijagonalna, površina kocke i kugle (susjedi, zraka, prijelaz brida/granice)
     generator.js    proceduralni generator + krivulja težine
     engine.js       pravila, detekcija kolizije (zraka + matrica zauzetosti), solver, pomoć
   js/renderers/
     render2d.js     Canvas 2D: zmijske animacije, pinch-zoom, pomicanje
     render3d.js     kocka (ortografska projekcija na Canvasu, bez 3D biblioteke)
+    renderSphere.js kugla (nasljeđuje okretanje, zoom i odabir od kocke)
     common.js       animator (pomak duž polilinije), unos dodirom, boje teme
   js/main.js        izbornik, postavke, napredak (localStorage), service worker
   sw.js             offline cache + nadogradnje

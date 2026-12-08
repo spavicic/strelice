@@ -39,29 +39,38 @@ export const CUBE_STYLES = {
 export const look = { cube: 'classic' };
 
 // The arrow moves like a snake: its body slides along its own path, which is
-// extended in a straight line past the head (the escape ray).
+// extended past the head along the escape ray: a straight line by default, or
+// extend(a, k) = point k steps ahead (the sphere follows its surface, then the
+// tangent).
 export class Animator {
-  constructor() { this.map = new Map(); this.flash = new Map(); }
+  constructor(extend = null) { this.map = new Map(); this.flash = new Map(); this.extend = extend; }
 
   track(a, steps) {
     const ext = a.pts.slice();
-    const head = a.pts[a.pts.length - 1];
+    const head = a.pts[a.pts.length - 1], h = ext.length - 1;
     const n = Math.ceil(steps + a.len + 3);
-    for (let k = 1; k <= n; k++) ext.push(add(head, a.dir, k));
-    return { ext, cum: cumulative(ext) };
+    for (let k = 1; k <= n; k++) ext.push(this.extend ? this.extend(a, k) : add(head, a.dir, k));
+    const cum = cumulative(ext);
+    // path length from the head to x steps ahead
+    const ahead = (x) => {
+      x = Math.max(0, Math.min(n, x));
+      const i = Math.min(Math.floor(x), n - 1), f = x - i;
+      return cum[h + i] + (cum[h + i + 1] - cum[h + i]) * f - cum[h];
+    };
+    return { ext, cum, ahead };
   }
 
   exit(a, steps) {
-    const dl = Math.hypot(...a.dir);
-    const total = a.len + steps * dl + 0.8;
-    this.map.set(a.id, { type: 'exit', t0: performance.now(), dur: Math.min(1500, 220 + total * 38) * motion.factor, total, ...this.track(a, steps) });
+    const tr = this.track(a, steps);
+    const total = a.len + tr.ahead(steps) + 0.8;
+    this.map.set(a.id, { type: 'exit', t0: performance.now(), dur: Math.min(1500, 220 + total * 38) * motion.factor, total, ...tr });
   }
 
   bump(a, blocker, steps) {
-    const dl = Math.hypot(...a.dir);
-    const peak = Math.max(0.15, (steps - 0.62) * dl);
+    const tr = this.track(a, steps);
+    const peak = Math.max(0.15, tr.ahead(steps - 0.62));
     const now = performance.now();
-    this.map.set(a.id, { type: 'bump', t0: now, dur: (300 + peak * 40) * motion.factor, peak, ...this.track(a, steps) });
+    this.map.set(a.id, { type: 'bump', t0: now, dur: (300 + peak * 40) * motion.factor, peak, ...tr });
     this.flash.set(blocker.id, now);
   }
 

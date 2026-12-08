@@ -3,6 +3,7 @@ import { MODES, TIERS, generateLevel, difficulty } from './core/generator.js';
 import { Engine } from './core/engine.js';
 import { Renderer2D } from './renderers/render2d.js';
 import { Renderer3D } from './renderers/render3d.js';
+import { RendererSphere } from './renderers/renderSphere.js';
 import { sfx } from './audio.js';
 import { motion, look, CUBE_STYLES } from './renderers/common.js';
 
@@ -15,6 +16,7 @@ const save = Object.assign(
   { unlocked: { flat: 1, diag: 1, cube: 1 }, current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic' },
   (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })(),
 );
+save.unlocked = { flat: 1, diag: 1, cube: 1, sphere: 1, ...save.unlocked }; // modes added later
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
 // v2 levels (1.8.0): Easy/Medium were dropped, old level 31 is about the new level 1.
 // Keep the player's place; old stars belong to boards that no longer exist.
@@ -55,7 +57,8 @@ function startLevel(mode, level) {
   view?.destroy();
   show('game');
   $('#game').dataset.mode = mode;
-  view = mode === 'cube' ? new Renderer3D(cv, engine, onTap) : new Renderer2D(cv, engine, onTap);
+  const View = { cube: Renderer3D, sphere: RendererSphere }[mode] || Renderer2D;
+  view = new View(cv, engine, onTap);
   hideOverlay();
   updateHud();
 }

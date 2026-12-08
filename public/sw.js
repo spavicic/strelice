@@ -3,7 +3,7 @@ const CACHE = 'strelice-' + self.APP_VERSION;
 const ASSETS = [
   './', 'index.html', 'version.js', 'manifest.webmanifest', 'css/style.css',
   'js/main.js', 'js/audio.js', 'js/core/topology.js', 'js/core/generator.js', 'js/core/engine.js',
-  'js/renderers/common.js', 'js/renderers/render2d.js', 'js/renderers/render3d.js',
+  'js/renderers/common.js', 'js/renderers/render2d.js', 'js/renderers/render3d.js', 'js/renderers/renderSphere.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
 ];
 

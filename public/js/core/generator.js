@@ -19,6 +19,7 @@ export const MODES = {
   flat: { id: 'flat', name: 'Ravno', desc: 'Vodoravno i okomito' },
   diag: { id: 'diag', name: 'Koso', desc: 'Ravno + dijagonale' },
   cube: { id: 'cube', name: 'Kocka 3D', desc: 'Strelice po površini kocke' },
+  sphere: { id: 'sphere', name: 'Kugla 3D', desc: 'Strelice po površini kugle' },
 };
 
 export const TIERS = ['Teško', 'Vrlo teško', 'Ekspert', 'Majstor'];
@@ -51,7 +52,9 @@ export function difficulty(mode, level) {
   if (tier < 0) tier = TIER_PARAMS.length - 1;
   const T = TIER_PARAMS[tier];
   const t = (level - T.from) / Math.max(1, T.to - T.from);
-  let size = Math.round(lerp(mode === 'cube' ? T.cube : T.size, t));
+  let size = Math.round(lerp(mode === 'cube' || mode === 'sphere' ? T.cube : T.size, t));
+  // sphere: size = cells per region side (12 regions vs 6 cube faces)
+  if (mode === 'sphere') size = Math.max(5, Math.round(size * 0.75));
   if (mode === 'diag') size = Math.max(5, Math.round(size * 0.85));
   const turns = Math.round(lerp(T.turns, t));
   return {
@@ -294,7 +297,7 @@ function tighten(topo, arrows, P, rand, tries) {
 export function generateLevel(mode, level) {
   const P = difficulty(mode, level);
   const topo = makeTopology(mode, P.size);
-  const rand = rng(({ flat: 1, diag: 2, cube: 3 }[mode]) * 1000003 + level * 7919);
+  const rand = rng(({ flat: 1, diag: 2, cube: 3, sphere: 4 }[mode]) * 1000003 + level * 7919);
   // keep the work per level roughly constant: fewer candidates on big boards
   const candidates = Math.max(2, Math.min(6, Math.round(6000 / topo.size)));
   const effort = mode === 'cube' ? 1 : 1 + P.tier; // flat boards are cheap to score
