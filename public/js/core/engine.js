@@ -1,5 +1,8 @@
 // Game engine: rules, collision detection, solver. No rendering in here.
-import { makeTopology } from './topology.js';
+import { makeTopology, ROCK } from './topology.js';
+
+// what an arrow bumps into when its way out is blocked by a rock
+const ROCK_HIT = { id: -1, rock: true };
 
 export function cumulative(pts) {
   const c = [0];
@@ -22,6 +25,8 @@ export class Engine {
       }
       return arrow;
     });
+    this.rocks = level.rocks || [];
+    for (const c of this.rocks) this.occ[c] = ROCK;
     for (const a of this.arrows) {
       for (const c of a.cells) this.occ[c] = a.id;
       for (const e of a.edges) this.edges.set(e, a.id);
@@ -43,14 +48,27 @@ export class Engine {
       if (n < 0) return { blocker: null, steps: k };
       const e = this.topo.diagEdge(c, a.dir);
       if (e !== null && this.edges.has(e ^ 1)) return { blocker: this.arrows[this.edges.get(e ^ 1)], steps: k - 0.5 };
+      if (this.occ[n] === ROCK) return { blocker: ROCK_HIT, steps: k };
       if (this.occ[n] >= 0) return { blocker: this.arrows[this.occ[n]], steps: k };
       c = n;
     }
   }
 
+  // the key arrow that still keeps this arrow locked, or null
+  lockedBy(a) {
+    if (a.lock === undefined) return null;
+    const k = this.arrows[a.lock];
+    return k.state === 'ACTIVE' ? k : null;
+  }
+
   // Player taps an arrow.
+  // Special arrows: ice breaks on the first tap; a locked arrow does not move
+  // until its key arrow is out. Neither costs a life.
   tap(a) {
     if (this.over || a.state !== 'ACTIVE') return null;
+    if (a.ice) { a.ice = false; return { ice: true }; }
+    const key = this.lockedBy(a);
+    if (key) return { locked: true, key };
     const r = this.probe(a);
     if (!r.blocker) {
       this.remove(a);
@@ -70,7 +88,7 @@ export class Engine {
 
   remaining() { return this.arrows.reduce((n, a) => n + (a.state === 'ACTIVE'), 0); }
 
-  freeArrows() { return this.arrows.filter((a) => a.state === 'ACTIVE' && !this.probe(a).blocker); }
+  freeArrows() { return this.arrows.filter((a) => a.state === 'ACTIVE' && !this.lockedBy(a) && !this.probe(a).blocker); }
 
   hint() {
     if (this.over || this.hints <= 0) return null;

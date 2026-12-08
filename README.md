@@ -26,6 +26,15 @@ do 90 %), uz provjeru rješivosti za svaku. Ocjena je
 prosjek (preostale + 1) / (slobodne + 1) kroz cijelu igru. Mjerenje:
 `node tools/analyze.mjs`.
 
+## Posebne strelice (postavka, zadano isključeno)
+
+- **Led** (cijan, isprekidano): prvi dodir samo razbije led, bez gubitka života.
+- **Ključ i lokot** (značke iste boje): strelica s lokotom ne može krenuti dok
+  strelica s ključem ne izađe; dodir zaključane ne troši život, nego pokaže ključ.
+- **Kamen** (sivi blok): nikad se ne miče i blokira put.
+
+Količina raste s razinom; generator provjerava da je svaka razina rješiva.
+
 ## Igrači
 
 Svaki igrač (avatar + ime) ima svoj napredak, zvjezdice, postavke i povijest

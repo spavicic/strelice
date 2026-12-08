@@ -33,5 +33,27 @@ for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
   }
   console.log(mode.padEnd(5), `${Math.round(performance.now() - t0)}ms`, '|', rows.join(' | '));
 }
+// special arrows (rocks, ice, key/lock): every 3rd level, must stay solvable
+for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
+  const t0 = performance.now();
+  let n = 0, rocks = 0, ice = 0, locks = 0;
+  for (let level = 1; level <= LEVELS; level += 3) {
+    const lv = generateLevel(mode, level, { specials: true });
+    n++;
+    const rock = new Set(lv.rocks);
+    rocks += lv.rocks.length;
+    for (const a of lv.arrows) {
+      for (const c of a.cells) if (rock.has(c)) fail(mode, level, 'arrow on a rock', a.id);
+      if (a.ice) ice++;
+      if (a.lock !== undefined) {
+        locks++;
+        const k = lv.arrows[a.lock];
+        if (!k || k.keyOf !== a.pair) fail(mode, level, 'lock without its key', a.id);
+      }
+    }
+    if (!Engine.solve(lv).solvable) fail(mode, level, 'unsolvable with specials');
+  }
+  console.log(mode.padEnd(5), 'specials', `${Math.round(performance.now() - t0)}ms`, '|', n, 'levels,', rocks, 'rocks,', ice, 'ice,', locks, 'locks');
+}
 if (bad) { console.error(bad, 'problems'); process.exit(1); }
 console.log(`all ${LEVELS * 4} levels valid and solvable`);

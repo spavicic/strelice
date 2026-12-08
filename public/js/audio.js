@@ -31,5 +31,7 @@ export const sfx = {
     if (v) u.voice = v;
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   },
+  crack() { this.tone(1800, 600, 0.09, 'square', 0.05); setTimeout(() => this.tone(1300, 500, 0.07, 'square', 0.04), 60); },
+  locked() { this.tone(260, 220, 0.12, 'triangle', 0.08); setTimeout(() => this.tone(260, 220, 0.12, 'triangle', 0.08), 140); },
   lose() { this.tone(320, 90, 0.55, 'sawtooth', 0.06); },
 };

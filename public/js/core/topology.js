@@ -18,6 +18,9 @@ export const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
 export const same = (a, b) => a.every((v, i) => v === b[i]);
 
 const O4 = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+
+// occupancy value of a rock: a cell that never moves and blocks every ray
+export const ROCK = 0x3fffffff;
 const D4 = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
 export const N6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 
@@ -49,6 +52,7 @@ export class FlatTopology {
     return this.diagEdge(a, [bx - ax, by - ay]);
   }
   pathPoints(cells) { return cells.map((c) => this.pos(c)); }
+  cellCorners(c) { const [x, y] = this.xy(c); return [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]]; }
 }
 
 // Surface of an n x n x n cube spanning [0,n]^3. Arrows may bend over cube
@@ -87,6 +91,10 @@ export class CubeTopology {
   }
   diagEdge() { return null; }
   edgeBetween() { return null; }
+  cellCorners(c) {
+    const { p, n: nr } = this.cells[c], ax = nr.findIndex((v) => v !== 0), u = (ax + 1) % 3, v = (ax + 2) % 3;
+    return [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(([du, dv]) => { const q = p.slice(); q[u] += du; q[v] += dv; return q; });
+  }
   pathPoints(cells) {
     const pts = [this.pos(cells[0])];
     for (let i = 1; i < cells.length; i++) {
@@ -192,6 +200,7 @@ export class SphereTopology {
   }
   diagEdge() { return null; }
   edgeBetween() { return null; }
+  cellCorners(c) { const [i, j] = this.ij(c); return [this.sph(i, j), this.sph(i + 1, j), this.sph(i + 1, j + 1), this.sph(i, j + 1)]; }
   // cell centres plus a midpoint per step, so straight runs follow the curve
   pathPoints(cells) {
     const [i0, j0] = this.ij(cells[0]);

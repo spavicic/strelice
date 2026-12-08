@@ -2,7 +2,7 @@
 // Reuses the cube renderer's trackball rotation, zoom, pan, hint turn and
 // picking; only the drawing differs. Orthographic projection on a 2D canvas:
 // a point on the sphere is visible when it faces the viewer (z > 0).
-import { Animator, shade, mix, CUBE_STYLES, look } from './common.js';
+import { Animator, shade, mix, CUBE_STYLES, look, frost } from './common.js';
 import { Renderer3D, mmul, axisRot, norm, cross } from './render3d.js';
 import { add } from '../core/topology.js';
 
@@ -18,6 +18,7 @@ export class RendererSphere extends Renderer3D {
   P(p) { const r = this.rot(p); return [this.cx + r[0] * this.sc, this.cy - r[1] * this.sc]; }
   // On the globe: facing the viewer (a thin strip at the outline is skipped, lines
   // there would only flicker). In the air: in front of it or outside its outline.
+  markVisible(p) { return this.seen(this.rot(p)); }
   seen(r) {
     const R = this.topo.R;
     if (Math.hypot(...r) > R * 1.0005) return r[2] >= 0 || Math.hypot(r[0], r[1]) > R;
@@ -45,6 +46,7 @@ export class RendererSphere extends Renderer3D {
       border: st.border || mix(col.face, '#ffffff', 0.6), // sphere region borders
     };
     this.drawGlobe();
+    this.drawRocks();
 
     this.hits = [];
     const still = [], moving = [];
@@ -55,6 +57,7 @@ export class RendererSphere extends Renderer3D {
     }
     for (const [a, sh] of still) this.drawArrow(a, sh, now);
     for (const [a, sh] of moving) this.drawArrow(a, sh, now);
+    this.drawBadges([...still, ...moving].map(([a, sh]) => ({ a, sh })));
     if (this.anim.active) this.dirty = true;
   }
 
@@ -141,6 +144,7 @@ export class RendererSphere extends Renderer3D {
       c.strokeStyle = this.inkOf(a, sh);
       c.lineWidth = Math.max(1.2 * this.dpr, this.sc * this.st.width);
       path();
+      if (a.ice) frost(c, path, Math.max(1.2 * this.dpr, this.sc * this.st.width));
     }
     c.globalAlpha = 1;
     this.drawTip(a, sh);

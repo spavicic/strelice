@@ -13,7 +13,7 @@
 // 4. Several candidate boards are built and the one closest to the target wins.
 // Everything uses a seeded RNG, so a level number always gives the same board.
 
-import { makeTopology, neg, dot, same } from './topology.js';
+import { makeTopology, neg, dot, same, ROCK } from './topology.js';
 
 export const MODES = {
   flat: { id: 'flat', name: 'Ravno', desc: 'Vodoravno i okomito' },
@@ -72,8 +72,9 @@ export function difficulty(mode, level) {
 }
 
 // ---------- 1. build one board ----------
-function build(topo, P, rand) {
+function build(topo, P, rand, rocks = []) {
   const occ = new Int32Array(topo.size).fill(-1);
+  for (const c of rocks) occ[c] = ROCK;
   const edges = new Set();          // diagonal moves already used by arrow bodies
   const rays = new Map();           // cell -> ids of arrows whose escape ray passes it
   const free = new Set();           // arrows nobody blocks (yet)
@@ -218,7 +219,7 @@ function build(topo, P, rand) {
           const body = grow(c, d, r);
           if (body.cells.length < P.minLen) continue;
           arrows.push({ id: arrows.length, cells: body.cells, dir: d });
-          const ok = analyse(topo, arrows).solvable;
+          const ok = analyse(topo, arrows, rocks).solvable;
           arrows.pop();
           if (ok) { commit({ cells: body.cells, dir: d, edges: body.edges, ray: r.cells }); break; }
         }
@@ -228,10 +229,12 @@ function build(topo, P, rand) {
 }
 
 // ---------- 2. score a board (greedy play) ----------
-// -> { solvable, score, free0 }. Removing an arrow never blocks another one,
-// so greedy play solves every solvable board.
-export function analyse(topo, arrows) {
+// -> { solvable, score, free0, order }. Removing an arrow never blocks another
+// one, so greedy play solves every solvable board. Rocks never move; a locked
+// arrow (a.lock = id of its key arrow) waits until the key arrow is out.
+export function analyse(topo, arrows, rocks = []) {
   const occ = new Int32Array(topo.size).fill(-1);
+  for (const c of rocks) occ[c] = ROCK;
   const edges = new Map();
   for (const a of arrows) {
     for (const c of a.cells) occ[c] = a.id;
@@ -251,23 +254,26 @@ export function analyse(topo, arrows) {
       c = n;
     }
   };
-  const waiting = new Map(), free = [];
+  const gone = new Set();
+  const holdsUp = (a) => (a.lock !== undefined && !gone.has(a.lock) ? a.lock : blocker(a));
+  const waiting = new Map(), free = [], order = [];
   const wait = (b, a) => { if (!waiting.has(b)) waiting.set(b, []); waiting.get(b).push(a); };
-  for (const a of arrows) { const b = blocker(a); if (b < 0) free.push(a); else wait(b, a); }
+  for (const a of arrows) { const b = holdsUp(a); if (b < 0) free.push(a); else wait(b, a); }
   const free0 = free.length;
   let left = arrows.length, sum = 0, steps = 0;
   while (free.length) {
     sum += (left + 1) / (free.length + 1); steps++;
     const a = free.pop(); left--;
+    gone.add(a.id); order.push(a.id);
     for (const c of a.cells) occ[c] = -1;
     for (let i = 1; i < a.cells.length; i++) {
       const e = topo.edgeBetween(a.cells[i - 1], a.cells[i]);
       if (e !== null) edges.delete(e);
     }
-    for (const w of waiting.get(a.id) || []) { const b = blocker(w); if (b < 0) free.push(w); else wait(b, w); }
+    for (const w of waiting.get(a.id) || []) { const b = holdsUp(w); if (b < 0) free.push(w); else wait(b, w); }
     waiting.delete(a.id);
   }
-  return { solvable: left === 0, score: sum / Math.max(1, steps), free0: free0 / Math.max(1, arrows.length) };
+  return { solvable: left === 0, score: sum / Math.max(1, steps), free0: free0 / Math.max(1, arrows.length), order };
 }
 
 // ---------- 3. tighten: turn arrows around while it makes the board harder ----------
@@ -280,34 +286,65 @@ function flipped(topo, a) {
   return null;
 }
 
-function tighten(topo, arrows, P, rand, tries) {
-  let cur = analyse(topo, arrows);
+function tighten(topo, arrows, P, rand, tries, rocks) {
+  let cur = analyse(topo, arrows, rocks);
   for (let k = 0; k < tries && cur.score < P.score; k++) {
     const i = Math.floor(rand() * arrows.length);
     const f = flipped(topo, arrows[i]);
     if (!f) continue;
     const old = arrows[i];
     arrows[i] = f;
-    const r = analyse(topo, arrows);
+    const r = analyse(topo, arrows, rocks);
     if (r.solvable && r.score > cur.score) cur = r; else arrows[i] = old;
   }
   return cur;
 }
 
+// ---------- 5. special arrows (optional, setting "Posebne strelice") ----------
+// Rocks are placed before the arrows (they shape the board), ice and key/lock
+// pairs are added afterwards. Their number grows with the level.
+function pickRocks(topo, level, rand) {
+  const t = (level - 1) / 199, n = Math.round(topo.size * (0.012 + 0.02 * t));
+  const rocks = new Set();
+  for (let k = 0; rocks.size < n && k < n * 20; k++) rocks.add(Math.floor(rand() * topo.size));
+  return [...rocks];
+}
+function addIce(arrows, level, rand) {
+  const t = (level - 1) / 199, n = Math.round(arrows.length * (0.06 + 0.1 * t));
+  for (let k = 0; k < n; k++) arrows[Math.floor(rand() * arrows.length)].ice = true;
+}
+// A lock goes on an arrow that would come free early, its key on one that needs
+// work first. A pair is kept only if the level stays solvable.
+function addLocks(topo, arrows, rocks, level, rand) {
+  const pairs = Math.min(6, 1 + Math.floor(level / 40));
+  const { order } = analyse(topo, arrows, rocks), n = order.length, used = new Set();
+  let p = 0;
+  for (let k = 0; p < pairs && k < pairs * 30; k++) {
+    const L = order[Math.floor(rand() * n * 0.35)], K = order[Math.floor(n * 0.45 + rand() * n * 0.5)];
+    if (L === K || used.has(L) || used.has(K) || K === undefined) continue;
+    arrows[L].lock = K;
+    if (analyse(topo, arrows, rocks).solvable) {
+      arrows[L].pair = p; arrows[K].keyOf = p; used.add(L); used.add(K); p++;
+    } else delete arrows[L].lock;
+  }
+}
+
 // ---------- 4. level = best of a few candidates ----------
-export function generateLevel(mode, level) {
+// opts.specials: rocks, ice and key/lock arrows
+export function generateLevel(mode, level, opts = {}) {
   const P = difficulty(mode, level);
   const shape = mode === 'sphere' ? { warp: P.warp, seed: level * 7919 + 17 } : undefined;
   const topo = makeTopology(mode, P.size, shape);
   const rand = rng(({ flat: 1, diag: 2, cube: 3, sphere: 4 }[mode]) * 1000003 + level * 7919);
+  const rocks = opts.specials ? pickRocks(topo, level, rand) : [];
   // keep the work per level roughly constant: fewer candidates on big boards
   const candidates = Math.max(2, Math.min(6, Math.round(6000 / topo.size)));
   const effort = mode === 'cube' ? 1 : 1 + P.tier; // flat boards are cheap to score
   const tries = Math.round((effort * Math.min(400, 40000 / Math.sqrt(topo.size))) / candidates);
   let best = null;
   for (let k = 0; k < candidates; k++) {
-    const arrows = build(topo, P, rand);
-    const r = tighten(topo, arrows, P, rand, tries);
+    const arrows = build(topo, P, rand, rocks);
+    const r = tighten(topo, arrows, P, rand, tries, rocks);
     const miss = Math.abs(r.score - P.score) + (r.score < P.score ? 0 : 0.5); // prefer reaching it from below
     if (!best || miss < best.miss) best = { arrows, miss, ...r };
     if (Math.abs(r.score - P.score) < 0.15) break;
@@ -315,5 +352,9 @@ export function generateLevel(mode, level) {
   const colors = rng(level * 31 + 7);
   const pal = PALETTE.slice().sort(() => colors() - 0.5);
   best.arrows.forEach((a, i) => { a.id = i; a.color = pal[i % pal.length]; });
-  return { id: level, mode, size: P.size, shape, lives: P.lives, difficulty: P.tier, score: best.score, arrows: best.arrows };
+  if (opts.specials) {
+    addIce(best.arrows, level, rand);
+    addLocks(topo, best.arrows, rocks, level, rand);
+  }
+  return { id: level, mode, size: P.size, shape, lives: P.lives, difficulty: P.tier, score: best.score, arrows: best.arrows, rocks };
 }

@@ -176,3 +176,42 @@ export function segDist(p, a, b) {
   const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
   return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
 }
+
+// ---------- special arrows (setting "Posebne strelice") ----------
+// ice: drawn icy with a dashed white core until the first tap breaks it;
+// key / lock: a badge in the pair's colour (key at the tail, lock mid-body);
+// rock: a grey block on a cell.
+export const SPECIAL = { ice: '#3bc9db', rock: '#6b7079', pairs: ['#f59f00', '#20c997', '#cc5de8', '#339af0', '#ff6b6b', '#94d82d'] };
+
+export function badges(engine, a, pts) {
+  const out = [];
+  if (a.keyOf !== undefined) out.push({ p: pts[0], color: SPECIAL.pairs[a.keyOf % 6], glyph: '🔑' });
+  if (a.pair !== undefined && engine.lockedBy(a)) out.push({ p: pts[Math.floor((pts.length - 1) / 2)], color: SPECIAL.pairs[a.pair % 6], glyph: '🔒' });
+  return out;
+}
+
+export function drawBadge(c, x, y, r, color, glyph, alpha = 1) {
+  c.globalAlpha = alpha;
+  c.fillStyle = color;
+  c.beginPath(); c.arc(x, y, r, 0, 2 * Math.PI); c.fill();
+  c.lineWidth = Math.max(1, r * 0.14); c.strokeStyle = '#ffffff'; c.stroke();
+  c.font = `${Math.round(r * 1.1)}px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif`;
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(glyph, x, y + r * 0.08);
+  c.globalAlpha = 1;
+}
+
+// dashed white core over an icy arrow; path() strokes the arrow's line
+export function frost(c, path, width) {
+  c.save();
+  c.strokeStyle = 'rgba(255,255,255,0.9)';
+  c.lineWidth = Math.max(1, width * 0.35);
+  c.setLineDash([width * 0.5, width * 1.1]);
+  path();
+  c.restore();
+}
+
+// a rock: the cell's outline shrunk towards its centre
+export function rockPoly(corners, centre, k = 0.78) {
+  return corners.map((q) => q.map((v, i) => centre[i] + (v - centre[i]) * k));
+}

@@ -20,7 +20,7 @@ const COLORS = ['#e8590c', '#d6336c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00'
 const freshData = () => ({ levels: 2, history: [] });
 // defaults + migrations for one player's data
 function normalize(d) {
-  d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', lives: 3, history: [] }, d);
+  d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', lives: 3, specials: false, history: [] }, d);
   d.unlocked = { flat: 1, diag: 1, cube: 1, sphere: 1, ...d.unlocked }; // modes added later
   // v2 levels (1.8.0): Easy/Medium were dropped, old level 31 is about the new level 1.
   // Keep the player's place; old stars belong to boards that no longer exist.
@@ -87,7 +87,7 @@ function show(id) {
 
 function startLevel(mode, level) {
   $('#oops').classList.remove('show');
-  const lv = generateLevel(mode, level);
+  const lv = generateLevel(mode, level, { specials: !!save.specials });
   lv.lives = save.lives; // chosen in the settings
   engine = new Engine(lv);
   engine.t0 = Date.now(); engine.logged = false;
@@ -130,6 +130,13 @@ function onTap(a) {
   if (a.busy) return;
   const r = engine.tap(a);
   if (!r) return;
+  if (r.ice) { sfx.crack(); if (save.vibrate) navigator.vibrate?.(20); view.dirty = true; return; } // ice broken, next tap moves it
+  if (r.locked) { // shows which key arrow it waits for; no life lost
+    a.busy = true; setTimeout(() => { a.busy = false; }, 450 * motion.factor);
+    view.animateBump(a, r.key, 0.9);
+    sfx.locked();
+    return;
+  }
   view.setHint(null);
   if (r.ok) {
     view.animateExit(a, r.steps);
@@ -218,6 +225,7 @@ function renderSettings() {
   $('#vibBtn').textContent = save.vibrate ? 'Vibracija: uklj.' : 'Vibracija: isklj.';
   $('#curseBtn').textContent = save.curses === false ? 'Psovke: isklj.' : 'Psovke: uklj.';
   $('#livesBtn').textContent = 'Životi: ' + save.lives;
+  $('#specialBtn').textContent = save.specials ? 'Posebne strelice: uklj.' : 'Posebne strelice: isklj.';
 }
 // a setting changed: save, relabel, redraw the board if a game is open
 function changed() { persist(); renderSettings(); if (view) view.dirty = true; }
@@ -379,6 +387,8 @@ $('#cubeStyleBtn').onclick = () => {
 };
 $('#speedBtn').onclick = () => { const k = Object.keys(SPEEDS); save.speed = k[(k.indexOf(save.speed) + 1) % k.length]; save.speedChosen = true; applySpeed(); changed(); };
 $('#curseBtn').onclick = () => { save.curses = save.curses === false; changed(); };
+// rocks, ice and key/lock arrows; takes effect from the next level started
+$('#specialBtn').onclick = () => { save.specials = !save.specials; changed(); };
 const LIVES = [3, 5, 7, 10];
 $('#livesBtn').onclick = () => {
   const old = save.lives;

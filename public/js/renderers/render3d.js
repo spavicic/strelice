@@ -1,8 +1,8 @@
 // Surface-cube renderer: arrows drawn on the six faces of a cube.
 // Drag to rotate, pinch / wheel to zoom. Orthographic projection on a 2D canvas
 // (no 3D library needed): the visible faces of a convex cube never overlap.
-import { Animator, Pointer, themeColors, mix, shade, segDist, CUBE_STYLES, look } from './common.js';
-import { N6, add, dot } from '../core/topology.js';
+import { Animator, Pointer, themeColors, mix, shade, segDist, CUBE_STYLES, look, SPECIAL, badges, drawBadge, frost, rockPoly } from './common.js';
+import { N6, add, dot, same } from '../core/topology.js';
 
 export const LIGHT = (() => { const v = [-0.4, 0.7, 0.6]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
 export const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -163,12 +163,15 @@ export class Renderer3D {
     for (let f = 0; f < 6; f++) {
       if (!visible[f]) continue;
       this.drawFace(f);
+      this.drawRocks(f);
       const list = runs[f];
       for (const r of list) if (!(r.a.state === 'MOVING' || r.sh.red > 0)) this.drawRun(r, now);
       for (const r of list) if (r.a.state === 'MOVING' || r.sh.red > 0) this.drawRun(r, now);
     }
     for (const r of runs[6]) this.drawRun(r, now);
     for (const h of heads) this.drawHead(h, visible);
+    this.visible = visible;
+    this.drawBadges(heads);
     if (this.anim.active) this.dirty = true;
   }
 
@@ -193,8 +196,26 @@ export class Renderer3D {
     c.stroke();
   }
 
+  // rocks on face f (or, with f undefined, every rock that can be seen)
+  drawRocks(f) {
+    const c = this.ctx, T = this.topo;
+    c.fillStyle = SPECIAL.rock;
+    for (const r of this.engine.rocks) {
+      if (f === undefined ? !this.markVisible(T.pos(r)) : !same(T.normal(r), N6[f])) continue;
+      const poly = rockPoly(T.cellCorners(r), T.pos(r)).map((p) => this.P(p));
+      c.beginPath(); poly.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill();
+    }
+  }
+  markVisible(p) { const f = this.faceOf(p, p); return f < 0 || this.visible[f]; }
+  drawBadges(list) {
+    const r = Math.max(8 * this.dpr, this.sc * 0.36);
+    for (const { a, sh } of list) {
+      for (const b of badges(this.engine, a, sh.pts)) if (this.markVisible(b.p)) drawBadge(this.ctx, ...this.P(b.p), r, b.color, b.glyph, sh.alpha);
+    }
+  }
+
   inkOf(a, sh) {
-    const base = this.hint === a ? this.st.hint : this.st.ink || a.color;
+    const base = this.hint === a ? this.st.hint : a.ice ? SPECIAL.ice : this.st.ink || a.color;
     return sh.red > 0 ? mix(base, this.st.danger, sh.red) : base;
   }
 
@@ -210,6 +231,7 @@ export class Renderer3D {
     c.strokeStyle = this.inkOf(a, sh);
     c.lineWidth = Math.max(1.2 * this.dpr, this.sc * this.st.width);
     path();
+    if (a.ice) frost(c, path, Math.max(1.2 * this.dpr, this.sc * this.st.width));
     c.globalAlpha = 1;
   }
 

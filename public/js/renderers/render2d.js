@@ -1,5 +1,5 @@
 // Flat board renderer (modes "flat" and "diag"). Pinch / wheel to zoom, drag to pan.
-import { Animator, Pointer, themeColors, mix, segDist, CUBE_STYLES, look } from './common.js';
+import { Animator, Pointer, themeColors, mix, segDist, CUBE_STYLES, look, SPECIAL, badges, drawBadge, frost } from './common.js';
 
 export class Renderer2D {
   constructor(canvas, engine, onTap) {
@@ -99,21 +99,31 @@ export class Renderer2D {
       }
     }
 
+    // rocks
+    c.fillStyle = SPECIAL.rock;
+    for (const r of this.engine.rocks) {
+      const [x, y] = this.topo.xy(r);
+      c.beginPath(); c.roundRect(this.ox + (x + 0.12) * sc, this.oy + (y + 0.12) * sc, sc * 0.76, sc * 0.76, sc * 0.2); c.fill();
+    }
+
     c.lineCap = 'round'; c.lineJoin = 'round';
-    const moving = [];
+    const moving = [], shown = [];
     for (const a of this.engine.arrows) {
       const sh = this.anim.shape(a, now);
       if (!sh) continue;
+      shown.push([a, sh]);
       if (a.state === 'MOVING' || sh.red > 0) moving.push([a, sh]); else this.drawArrow(a, sh, now);
     }
     for (const [a, sh] of moving) this.drawArrow(a, sh, now);
+    const br = Math.max(8 * this.dpr, sc * 0.36);
+    for (const [a, sh] of shown) for (const b of badges(this.engine, a, sh.pts)) drawBadge(c, ...this.S(b.p), br, b.color, b.glyph, sh.alpha);
     if (this.anim.active) this.dirty = true;
   }
 
   drawArrow(a, { pts, alpha, red }, now) {
     const c = this.ctx, sc = this.scale;
     const sp = pts.map((p) => this.S(p));
-    const st = this.st, base = this.hint === a && st.ink ? st.hint : st.ink || a.color;
+    const st = this.st, base = this.hint === a && st.ink ? st.hint : a.ice ? SPECIAL.ice : st.ink || a.color;
     const color = red > 0 ? mix(base, st.danger, red) : base;
     c.globalAlpha = alpha;
     if (this.hint === a) {
@@ -126,6 +136,7 @@ export class Renderer2D {
     c.strokeStyle = color; c.fillStyle = color;
     c.lineWidth = Math.max(1.5, sc * st.width);
     this.stroke(sp);
+    if (a.ice) frost(c, () => this.stroke(sp), Math.max(1.5, sc * st.width));
     // arrow head, oriented along the last segment
     const [hx, hy] = sp[sp.length - 1];
     let [px, py] = sp[sp.length - 2] || [hx - a.dir[0], hy - a.dir[1]];
