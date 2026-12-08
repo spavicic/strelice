@@ -42,7 +42,7 @@ export class RendererSphere extends Renderer3D {
       ...st,
       face: st.face || col.face, line: st.line || col.faceLine,
       danger: st.danger || col.danger, hint: st.hint || col.accent,
-      border: st.ink || mix(col.face, '#ffffff', 0.6),
+      border: st.border || mix(col.face, '#ffffff', 0.6), // sphere region borders
     };
     this.drawGlobe();
 
@@ -80,7 +80,7 @@ export class RendererSphere extends Renderer3D {
   }
 
   drawGlobe() {
-    const c = this.ctx, st = this.st, T = this.topo, Rp = T.R * this.sc, { k, W, H } = T;
+    const c = this.ctx, st = this.st, T = this.topo, Rp = T.R * this.sc, { W, H } = T;
     const g = c.createRadialGradient(this.cx - Rp * 0.35, this.cy - Rp * 0.4, Rp * 0.05, this.cx, this.cy, Rp);
     g.addColorStop(0, shade(st.face, st.light[0] + st.light[1]));
     g.addColorStop(1, shade(st.face, st.light[0] * 0.9));
@@ -112,14 +112,14 @@ export class RendererSphere extends Renderer3D {
     // cell grid
     c.strokeStyle = st.line; c.lineWidth = this.dpr;
     c.beginPath();
-    for (let j = 1; j < H; j++) if (j % k) line((t) => [t * W, j], 160);
-    for (let i = 0; i < W; i++) if (i % k) line((t) => [i, t * H], 32);
+    for (let j = 1; j < H; j++) line((t) => [t * W, j], 160);
+    for (let i = 0; i < W; i++) line((t) => [i, t * H], 32);
     c.stroke();
     // borders: where arrows leave the globe
-    c.strokeStyle = st.border; c.globalAlpha = 0.55; c.lineWidth = 1.8 * this.dpr;
+    c.strokeStyle = st.border; c.globalAlpha = 0.85; c.lineWidth = Math.max(2 * this.dpr, this.sc * 0.12);
     c.beginPath();
-    for (let j = 0; j <= H; j += k) line((t) => [t * W, j], 160);
-    for (let i = 0; i < W; i += k) line((t) => [i, t * H], 40);
+    for (const j of [0, H]) line((t) => [t * W, j], 160); // polar circles
+    for (const [u0, v0, u1, v1] of T.borders) line((t) => [u0 + (u1 - u0) * t, v0 + (v1 - v0) * t], 2);
     c.stroke();
     c.globalAlpha = 1;
     if (st.edge) {

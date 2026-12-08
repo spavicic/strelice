@@ -42,7 +42,7 @@ for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
     const t0 = performance.now();
     const lv = generateLevel(mode, id);
     const ms = performance.now() - t0;
-    const P = difficulty(mode, id), topo = makeTopology(mode, lv.size);
+    const P = difficulty(mode, id), topo = makeTopology(mode, lv.size, lv.shape);
     let cells = 0, turns = 0;
     for (const a of lv.arrows) {
       cells += a.cells.length;

@@ -10,7 +10,7 @@ export function cumulative(pts) {
 export class Engine {
   constructor(level) {
     this.level = level;
-    this.topo = makeTopology(level.mode, level.size);
+    this.topo = makeTopology(level.mode, level.size, level.shape);
     this.occ = new Int32Array(this.topo.size).fill(-1);
     this.edges = new Map(); // diagonal body moves -> arrow id
     this.arrows = level.arrows.map((a) => {

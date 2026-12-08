@@ -28,13 +28,13 @@ export const motion = { factor: 1 };
 // Board / cube look, chosen in the settings (used by every mode). face/ink null = use theme / arrow colour.
 export const CUBE_STYLES = {
   classic: { name: 'klasična', face: '#f8f8f6', line: 'rgba(0,0,0,0.045)', edge: 'rgba(0,0,0,0.18)', ink: '#151515', dot: 'rgba(0,0,0,0.14)',
-    width: 0.15, head: 0.75, danger: '#e03131', hint: '#e03131', light: [0.84, 0.16] },
+    width: 0.15, head: 0.75, danger: '#e03131', hint: '#e03131', light: [0.84, 0.16], border: '#1c7ed6' },
   color: { name: 'šarena', face: null, line: null, edge: null, ink: null,
-    width: 0.26, head: 1, danger: null, hint: null, light: [0.62, 0.38] },
+    width: 0.26, head: 1, danger: null, hint: null, light: [0.62, 0.38], border: '#adb5bd' },
   blueprint: { name: 'nacrt', face: '#1d4f91', line: 'rgba(255,255,255,0.08)', edge: 'rgba(255,255,255,0.35)', ink: '#f4f8ff', dot: 'rgba(255,255,255,0.22)',
-    width: 0.16, head: 0.8, danger: '#ffb703', hint: '#ffd43b', light: [0.7, 0.3] },
+    width: 0.16, head: 0.8, danger: '#ffb703', hint: '#ffd43b', light: [0.7, 0.3], border: '#ff922b' },
   dark: { name: 'tamna', face: '#23262f', line: 'rgba(255,255,255,0.05)', edge: 'rgba(255,255,255,0.22)', ink: '#eceef3', dot: 'rgba(255,255,255,0.13)',
-    width: 0.15, head: 0.75, danger: '#ff6b6b', hint: '#ff6b6b', light: [0.72, 0.3] },
+    width: 0.15, head: 0.75, danger: '#ff6b6b', hint: '#ff6b6b', light: [0.72, 0.3], border: '#4dabf7' },
 };
 export const look = { cube: 'classic' };
 

@@ -18,8 +18,8 @@ import { makeTopology, neg, dot, same } from './topology.js';
 export const MODES = {
   flat: { id: 'flat', name: 'Ravno', desc: 'Vodoravno i okomito' },
   diag: { id: 'diag', name: 'Koso', desc: 'Ravno + dijagonale' },
-  cube: { id: 'cube', name: 'Kocka 3D', desc: 'Strelice po površini kocke' },
-  sphere: { id: 'sphere', name: 'Kugla 3D', desc: 'Strelice po površini kugle' },
+  cube: { id: 'cube', name: 'Kocka', desc: 'Strelice po površini kocke' },
+  sphere: { id: 'sphere', name: 'Kugla', desc: 'Strelice po površini kugle' },
 };
 
 export const TIERS = ['Teško', 'Vrlo teško', 'Ekspert', 'Majstor'];
@@ -67,6 +67,7 @@ export function difficulty(mode, level) {
     interlock: Math.round(lerp(T.interlock, t)),
     score: lerp(T.score, t),
     gapFill: tier >= 2, // Ekspert, Majstor: fill the gaps with blocked arrows
+    warp: Math.max(0, Math.min(1, (level - 1) / 199)), // sphere: how much the borders wind
   };
 }
 
@@ -296,7 +297,8 @@ function tighten(topo, arrows, P, rand, tries) {
 // ---------- 4. level = best of a few candidates ----------
 export function generateLevel(mode, level) {
   const P = difficulty(mode, level);
-  const topo = makeTopology(mode, P.size);
+  const shape = mode === 'sphere' ? { warp: P.warp, seed: level * 7919 + 17 } : undefined;
+  const topo = makeTopology(mode, P.size, shape);
   const rand = rng(({ flat: 1, diag: 2, cube: 3, sphere: 4 }[mode]) * 1000003 + level * 7919);
   // keep the work per level roughly constant: fewer candidates on big boards
   const candidates = Math.max(2, Math.min(6, Math.round(6000 / topo.size)));
@@ -313,5 +315,5 @@ export function generateLevel(mode, level) {
   const colors = rng(level * 31 + 7);
   const pal = PALETTE.slice().sort(() => colors() - 0.5);
   best.arrows.forEach((a, i) => { a.id = i; a.color = pal[i % pal.length]; });
-  return { id: level, mode, size: P.size, lives: P.lives, difficulty: P.tier, score: best.score, arrows: best.arrows };
+  return { id: level, mode, size: P.size, shape, lives: P.lives, difficulty: P.tier, score: best.score, arrows: best.arrows };
 }

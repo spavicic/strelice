@@ -12,7 +12,7 @@ for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
   const t0 = performance.now();
   for (let level = 1; level <= LEVELS; level++) {
     const lv = generateLevel(mode, level);
-    const topo = makeTopology(mode, lv.size);
+    const topo = makeTopology(mode, lv.size, lv.shape);
     const seen = new Set();
     let cellsUsed = 0;
     for (const a of lv.arrows) {

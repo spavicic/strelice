@@ -98,22 +98,79 @@ export class CubeTopology {
   }
 }
 
-// Surface of a sphere, gridded by meridians and parallels. Six meridians (every
-// 60°), the equator and the two polar circles (±60°) are borders: they cut the
-// surface into 12 regions of k x k cells. An arrow body may bend across a
-// border, but its escape ray stops there and the arrow flies off the sphere
-// along the tangent (like the cube edges). The polar caps hold no cells.
+// Surface of a sphere, gridded by meridians and parallels. Borders cut the
+// surface into 12 regions; an arrow body may bend across a border, but its
+// escape ray stops there and the arrow flies off the sphere along the tangent
+// (like the cube edges). The polar caps hold no cells.
+// The regions start regular (6 meridians every 60°, the equator and the polar
+// circles at ±60°, k x k cells each). shape.warp (0..1, grows with the level)
+// then moves cells across the borders so they wind; shape.seed makes it
+// repeatable.
 // Cells: column i (longitude, wraps around), row j (latitude). Directions are
 // [1,0] east, [-1,0] west, [0,1] north, [0,-1] south.
 export const SPHERE = { sectors: 6, lat: Math.PI / 3 };
 export class SphereTopology {
-  constructor(k) {
+  constructor(k, shape = {}) {
     const W = SPHERE.sectors * k, H = 2 * k;
     // radius chosen so a cell on the equator is 1 x 1
     Object.assign(this, { kind: 'sphere', k, W, H, size: W * H, R: W / (2 * Math.PI), n: H });
+    this.reg = new Int16Array(this.size);
+    for (let c = 0; c < this.size; c++) {
+      const [i, j] = this.ij(c);
+      this.reg[c] = Math.floor(i / k) + SPHERE.sectors * Math.floor(j / k);
+    }
+    if (shape.warp > 0) this.warpBorders(shape.warp, shape.seed || 1);
+    this.borders = this.borderSegments();
   }
   ij(c) { return [c % this.W, Math.floor(c / this.W)]; }
-  region(i, j) { return Math.floor(i / this.k) + SPHERE.sectors * Math.floor(j / this.k); }
+  nbrs(c) { return O4.map((d) => this.walk(c, d)).filter(Boolean).map((w) => w.cell); }
+
+  // Hand border cells to the neighbouring region. A cell moves more readily when
+  // it already touches the other region on two sides, which gives smooth bulges
+  // instead of ragged teeth. Regions stay connected and keep a sensible size.
+  warpBorders(amount, seed) {
+    const rand = mulberry(seed), reg = this.reg, k = this.k;
+    const count = new Int32Array(12);
+    for (const r of reg) count[r]++;
+    const minS = Math.round(k * k * 0.5), maxS = Math.round(k * k * 1.7);
+    const tries = Math.round(amount * this.size * 2);
+    for (let t = 0; t < tries; t++) {
+      const c = Math.floor(rand() * this.size), a = reg[c];
+      const ns = this.nbrs(c), other = ns.filter((n) => reg[n] !== a);
+      if (!other.length) continue;
+      const b = reg[other[Math.floor(rand() * other.length)]];
+      const touch = ns.filter((n) => reg[n] === b).length;
+      if (touch < 2 && rand() > 0.2) continue;
+      if (count[a] <= minS || count[b] >= maxS) continue;
+      if (!this.staysConnected(c, a, ns)) continue;
+      reg[c] = b; count[a]--; count[b]++;
+    }
+  }
+  // is region a still in one piece without cell c?
+  staysConnected(c, a, ns) {
+    const starts = ns.filter((n) => this.reg[n] === a);
+    if (starts.length <= 1) return true;
+    const seen = new Set([c, starts[0]]), todo = [starts[0]];
+    let found = 1;
+    while (todo.length && found < starts.length) {
+      for (const n of this.nbrs(todo.pop())) {
+        if (seen.has(n) || this.reg[n] !== a) continue;
+        seen.add(n); todo.push(n);
+        if (starts.includes(n)) found++;
+      }
+    }
+    return found === starts.length;
+  }
+  // cell sides between two regions, as [u0, v0, u1, v1] in grid coordinates
+  borderSegments() {
+    const out = [];
+    for (let c = 0; c < this.size; c++) {
+      const [i, j] = this.ij(c);
+      if (this.reg[c] !== this.reg[j * this.W + ((i + 1) % this.W)]) out.push([i + 1, j, i + 1, j + 1]);
+      if (j + 1 < this.H && this.reg[c] !== this.reg[c + this.W]) out.push([i, j + 1, i + 1, j + 1]);
+    }
+    return out;
+  }
   // grid coordinates (u along columns, v along rows; cell centres at +0.5) -> 3D
   sph(u, v) {
     const lon = (u / this.W) * 2 * Math.PI, lat = -SPHERE.lat + (v / this.H) * 2 * SPHERE.lat;
@@ -131,8 +188,7 @@ export class SphereTopology {
   rayStep(c, d) {
     const w = this.walk(c, d);
     if (!w) return -1;
-    const [i, j] = this.ij(c), [i2, j2] = this.ij(w.cell);
-    return this.region(i, j) === this.region(i2, j2) ? w.cell : -1;
+    return this.reg[c] === this.reg[w.cell] ? w.cell : -1;
   }
   diagEdge() { return null; }
   edgeBetween() { return null; }
@@ -155,11 +211,12 @@ export class SphereTopology {
   // Exit path: along the grid line up to the region border, then straight on
   // along the tangent there (1 unit per step in the air).
   extend(a, k) {
-    const [i, j] = this.ij(a.cells[a.cells.length - 1]), [dx, dy] = a.dir;
+    const head = a.cells[a.cells.length - 1], [i, j] = this.ij(head), [dx, dy] = a.dir;
     const u0 = i + 0.5, v0 = j + 0.5;
     // distance (in steps) from the head to the border it is heading for
-    const lo = (x) => Math.floor(x / this.k) * this.k;
-    const toB = dx > 0 ? lo(i) + this.k - u0 : dx < 0 ? u0 - lo(i) : dy > 0 ? lo(j) + this.k - v0 : v0 - lo(j);
+    let m = 0;
+    for (let c = head, n; (n = this.rayStep(c, a.dir)) >= 0; c = n) m++;
+    const toB = m + 0.5;
     if (k <= toB) return this.sph(u0 + dx * k, v0 + dy * k);
     const bu = u0 + dx * toB, bv = v0 + dy * toB, b = this.sph(bu, bv);
     const e = 1e-3, b2 = this.sph(bu + dx * e, bv + dy * e);
@@ -168,8 +225,18 @@ export class SphereTopology {
   }
 }
 
-export function makeTopology(mode, size) {
+function mulberry(seed) {
+  return function () {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// shape: extra parameters of a level's board (sphere borders)
+export function makeTopology(mode, size, shape) {
   if (mode === 'cube') return new CubeTopology(size);
-  if (mode === 'sphere') return new SphereTopology(size);
+  if (mode === 'sphere') return new SphereTopology(size, shape);
   return new FlatTopology(size, size, mode === 'diag');
 }
