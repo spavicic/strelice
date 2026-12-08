@@ -3,7 +3,7 @@ import { generateLevel, difficulty, TIERS } from '../public/js/core/generator.js
 import { Engine } from '../public/js/core/engine.js';
 import { makeTopology } from '../public/js/core/topology.js';
 
-const LEVELS = Number(process.argv[2] || 100);
+const LEVELS = Number(process.argv[2] || 200);
 let bad = 0;
 const fail = (...m) => { bad++; console.log('FAIL', ...m); };
 
@@ -26,7 +26,7 @@ for (const mode of ['flat', 'diag', 'cube']) {
     const { solvable } = Engine.solve(lv);
     if (!solvable) fail(mode, level, 'unsolvable');
     if (lv.arrows.length < 2) fail(mode, level, 'too few arrows');
-    if ([1, 5, 10, 20, 30, 45, 60, 80, 100].includes(level)) {
+    if ([1, 25, 50, 75, 100, 125, 150, 175, 200].includes(level)) {
       const d = difficulty(mode, level);
       rows.push(`${level}:${TIERS[d.tier][0]} ${lv.size}${mode === 'cube' ? '³' : '²'} ${lv.arrows.length}a ${Math.round((100 * cellsUsed) / topo.size)}%`);
     }

@@ -16,6 +16,17 @@ const save = Object.assign(
   (() => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch { return {}; } })(),
 );
 const persist = () => localStorage.setItem(SAVE_KEY, JSON.stringify(save));
+// v2 levels (1.8.0): Easy/Medium were dropped, old level 31 is about the new level 1.
+// Keep the player's place; old stars belong to boards that no longer exist.
+if ((save.levels || 1) < 2) {
+  for (const m of Object.keys(MODES)) {
+    if (save.current[m]) save.current[m] = Math.max(1, save.current[m] - 30);
+    save.unlocked[m] = Math.max(1, (save.unlocked[m] || 1) - 30);
+  }
+  save.stars = {};
+  save.levels = 2;
+  persist();
+}
 sfx.enabled = save.sound;
 
 // arrow movement speed: duration multiplier

@@ -13,9 +13,15 @@ putanji. Ako je put blokiran, gubiš život. Cilj: očistiti ploču.
 | **Kocka 3D** | strelice po 6 površina kocke, tijela smiju prelaziti preko bridova. Izlaz je *tangencijalan*: zraka ide po licu na kojem je vrh, a na bridu strelica odleti s kocke ravno van. Kocka se okreće prstom. |
 
 Razine se generiraju proceduralno (seed = način + broj razine), pa se ništa ne
-sprema osim napretka. Težina raste: Lako (1–10) → Srednje (11–30) → Teško (31–60) →
-Ekspert (61+, do 40×40). Svaka razina je rješiva po konstrukciji (*reverse generation*)
+sprema osim napretka. 200 razina u četiri kategorije po 50: Teško → Vrlo teško →
+Ekspert → Majstor (do 40×40). Svaka razina je rješiva po konstrukciji (*reverse generation*)
 i dodatno provjerena solverom u testovima.
+
+Težina se mjeri i namješta: generator napravi nekoliko kandidata, strelice
+postavlja tako da blokiraju što više slobodnih strelica (*interlock*), okreće
+ih dok ploča ne dosegne ciljanu ocjenu težine i uzme najbolju. Ocjena je
+prosjek (preostale + 1) / (slobodne + 1) kroz cijelu igru. Mjerenje:
+`node tools/analyze.mjs`.
 
 ## Pokretanje lokalno
 
