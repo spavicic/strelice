@@ -19,7 +19,9 @@ i dodatno provjerena solverom u testovima.
 
 Težina se mjeri i namješta: generator napravi nekoliko kandidata, strelice
 postavlja tako da blokiraju što više slobodnih strelica (*interlock*), okreće
-ih dok ploča ne dosegne ciljanu ocjenu težine i uzme najbolju. Ocjena je
+ih dok ploča ne dosegne ciljanu ocjenu težine i uzme najbolju. Na razinama Ekspert i
+Majstor praznine se dodatno pune strelicama čiji je izlaz blokiran (popunjenost
+do 90 %), uz provjeru rješivosti za svaku. Ocjena je
 prosjek (preostale + 1) / (slobodne + 1) kroz cijelu igru. Mjerenje:
 `node tools/analyze.mjs`.
 

@@ -63,6 +63,7 @@ export function difficulty(mode, level) {
     lenPow: lerp(T.lenPow, t),
     interlock: Math.round(lerp(T.interlock, t)),
     score: lerp(T.score, t),
+    gapFill: tier >= 2, // Ekspert, Majstor: fill the gaps with blocked arrows
   };
 }
 
@@ -182,7 +183,44 @@ function build(topo, P, rand) {
     const a = tryArrow(c);
     if (a) commit(a);
   }
+  if (P.gapFill) gapFill();
   return arrows;
+
+  // ray up to the first obstacle (being blocked is fine here)
+  function rayTo(head, d) {
+    const cells = new Set(), crossings = new Set();
+    let c = head;
+    for (;;) {
+      const n = topo.rayStep(c, d);
+      if (n < 0) break;
+      const e = topo.diagEdge(c, d);
+      if (e !== null) { if (edges.has(e ^ 1)) break; crossings.add(e); }
+      if (occ[n] >= 0) break;
+      cells.add(n); c = n;
+    }
+    return { cells, crossings };
+  }
+
+  // phase 3: arrows whose way out is blocked. They make the board denser
+  // without adding free arrows; each one must keep the board solvable.
+  function gapFill() {
+    const order = shuffle([...Array(topo.size).keys()]);
+    for (let pass = 0; pass < 2 && used < target; pass++) {
+      for (const c of order) {
+        if (used >= target) break;
+        if (occ[c] >= 0) continue;
+        for (const d of shuffle(topo.dirsAt(c))) {
+          const r = rayTo(c, d);
+          const body = grow(c, d, r);
+          if (body.cells.length < P.minLen) continue;
+          arrows.push({ id: arrows.length, cells: body.cells, dir: d });
+          const ok = analyse(topo, arrows).solvable;
+          arrows.pop();
+          if (ok) { commit({ cells: body.cells, dir: d, edges: body.edges, ray: r.cells }); break; }
+        }
+      }
+    }
+  }
 }
 
 // ---------- 2. score a board (greedy play) ----------
