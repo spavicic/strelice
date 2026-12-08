@@ -102,6 +102,11 @@ button:disabled { opacity: 0.3; cursor: default; }
 #ovStars { font-size: 40px; letter-spacing: 6px; }
 .star { color: var(--line); }
 .star.on { color: var(--accent); }
+.oops { position: absolute; left: 0; right: 0; top: 38%; text-align: center; font-size: 44px; font-weight: 800;
+  color: #e03131; text-shadow: 0 2px 0 rgba(0,0,0,0.25), 0 0 18px rgba(255,255,255,0.35); pointer-events: none; opacity: 0; }
+.oops.show { animation: oops 0.9s ease-out; }
+@keyframes oops { 0% { opacity: 0; transform: scale(0.5) rotate(-8deg); } 18% { opacity: 1; transform: scale(1.15) rotate(-4deg); }
+  70% { opacity: 1; transform: scale(1) rotate(-4deg); } 100% { opacity: 0; transform: translateY(-30px) scale(1) rotate(-4deg); } }
 @keyframes pop { from { transform: scale(0.85); opacity: 0; } }
 
 .toast { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);

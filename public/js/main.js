@@ -60,6 +60,12 @@ function updateHud() {
   $('#left').textContent = engine.remaining();
 }
 
+// "Jebiga!" pops up on every collision
+function oops() {
+  const el = $('#oops');
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+}
+
 function onTap(a) {
   if (a.busy) return;
   const r = engine.tap(a);
@@ -73,6 +79,8 @@ function onTap(a) {
     a.busy = true; setTimeout(() => { a.busy = false; }, 450 * motion.factor);
     view.animateBump(a, r.blocker, r.steps);
     sfx.bump();
+    sfx.say('jebiga');
+    oops();
     if (save.vibrate) navigator.vibrate?.(70);
     if (engine.over === 'lost') {
       const lv = engine.level;

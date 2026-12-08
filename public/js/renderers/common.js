@@ -33,6 +33,8 @@ export const CUBE_STYLES = {
     width: 0.26, head: 1, danger: null, hint: null, light: [0.62, 0.38] },
   blueprint: { name: 'nacrt', face: '#1d4f91', line: 'rgba(255,255,255,0.08)', edge: 'rgba(255,255,255,0.35)', ink: '#f4f8ff', dot: 'rgba(255,255,255,0.22)',
     width: 0.16, head: 0.8, danger: '#ffb703', hint: '#ffd43b', light: [0.7, 0.3] },
+  dark: { name: 'tamna', face: '#23262f', line: 'rgba(255,255,255,0.05)', edge: 'rgba(255,255,255,0.22)', ink: '#eceef3', dot: 'rgba(255,255,255,0.13)',
+    width: 0.15, head: 0.75, danger: '#ff6b6b', hint: '#ff6b6b', light: [0.72, 0.3] },
 };
 export const look = { cube: 'classic' };
 
