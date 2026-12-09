@@ -26,6 +26,12 @@ do 90 %), uz provjeru rješivosti za svaku. Ocjena je
 prosjek (preostale + 1) / (slobodne + 1) kroz cijelu igru. Mjerenje:
 `node tools/analyze.mjs`.
 
+Kocka i kugla imaju vlastitu gradaciju: lice kocke raste od 12×12 do 22×22
+(kugla proporcionalno), a dio strelica („prelaznici”, od 20 % do 80 % po kategoriji)
+namjerno vodi tijelo prema najbližem bridu (granici) i preko njega, pa i preko
+više bridova. Generator pazi i da barem otprilike četvrtina blokiranih strelica
+ima blokadu s vrhom na drugom licu, što igrača tjera da okreće kocku.
+
 ## Posebne strelice (postavka, zadano isključeno)
 
 - **Led** (cijan, isprekidano): prvi dodir samo razbije led, bez gubitka života.

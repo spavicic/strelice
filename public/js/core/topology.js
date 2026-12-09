@@ -33,6 +33,7 @@ export class FlatTopology {
   id(x, y) { return x < 0 || y < 0 || x >= this.w || y >= this.h ? -1 : y * this.w + x; }
   pos(c) { const [x, y] = this.xy(c); return [x + 0.5, y + 0.5]; }
   dirsAt() { return this.dirs; }
+  zone() { return 0; } // one piece: nothing to cross
   walk(c, d) {
     const [x, y] = this.xy(c);
     const n = this.id(x + d[0], y + d[1]);
@@ -75,6 +76,7 @@ export class CubeTopology {
   key(p) { return p.map((v) => Math.round(v * 2)).join(','); }
   pos(c) { return this.cells[c].p; }
   normal(c) { return this.cells[c].n; }
+  zone(c) { return N6.findIndex((t) => same(t, this.cells[c].n)); } // face
   dirsAt(c) { const nr = this.cells[c].n; return N6.filter((t) => dot(t, nr) === 0); }
   inFace(p, t) { const a = t.findIndex((v) => v !== 0); return p[a] > 0 && p[a] < this.n; }
   walk(c, t) {
@@ -188,6 +190,7 @@ export class SphereTopology {
   pos(c) { const [i, j] = this.ij(c); return this.sph(i + 0.5, j + 0.5); }
   normal(c) { return this.pos(c).map((v) => v / this.R); }
   dirsAt() { return O4; }
+  zone(c) { return this.reg[c]; } // region between borders
   walk(c, d) {
     const [i, j] = this.ij(c), j2 = j + d[1];
     if (j2 < 0 || j2 >= this.H) return null; // polar cap

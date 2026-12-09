@@ -40,11 +40,16 @@ const lerp = ([a, b], t) => a + (b - a) * Math.max(0, Math.min(1, t));
 // Four categories of 50 levels. score = target difficulty score (see above),
 // interlock = candidate arrows compared per placement, lenPow < 1 favours long
 // arrows, straight = chance to keep going straight while growing a body.
+// Cube and sphere only: cube = face size, cubeFill = fill, cross = chance that a
+// growing body heads for the nearest edge (border) and over it.
+// AWAY: at least this share of the blocked arrows should have their blocker's
+// head on another face (region), so the player has to turn the cube to find it.
+const AWAY = 0.25;
 const TIER_PARAMS = [
-  { from: 1, to: 50, size: [14, 20], cube: [9, 12], turns: [3, 5], fill: [0.7, 0.76], lives: 3, score: [2.4, 3.2], interlock: [2, 3], lenPow: [0.8, 0.7], straight: [0.5, 0.42] },
-  { from: 51, to: 100, size: [20, 26], cube: [12, 14], turns: [5, 7], fill: [0.76, 0.8], lives: 3, score: [3.2, 4.2], interlock: [3, 4], lenPow: [0.7, 0.6], straight: [0.42, 0.35] },
-  { from: 101, to: 150, size: [26, 33], cube: [14, 17], turns: [7, 9], fill: [0.8, 0.85], lives: 2, score: [4.2, 5.3], interlock: [4, 5], lenPow: [0.6, 0.5], straight: [0.35, 0.28] },
-  { from: 151, to: 200, size: [33, 40], cube: [17, 20], turns: [9, 12], fill: [0.85, 0.9], lives: 2, score: [5.3, 6.5], interlock: [5, 6], lenPow: [0.5, 0.4], straight: [0.28, 0.2] },
+  { from: 1, to: 50, size: [14, 20], cube: [12, 15], cubeFill: [0.72, 0.76], cross: [0.2, 0.35], turns: [3, 5], fill: [0.7, 0.76], lives: 3, score: [2.4, 3.2], interlock: [2, 3], lenPow: [0.8, 0.7], straight: [0.5, 0.42] },
+  { from: 51, to: 100, size: [20, 26], cube: [15, 18], cubeFill: [0.76, 0.79], cross: [0.35, 0.5], turns: [5, 7], fill: [0.76, 0.8], lives: 3, score: [3.2, 4.2], interlock: [3, 4], lenPow: [0.7, 0.6], straight: [0.42, 0.35] },
+  { from: 101, to: 150, size: [26, 33], cube: [18, 20], cubeFill: [0.77, 0.8], cross: [0.5, 0.65], turns: [7, 9], fill: [0.8, 0.85], lives: 2, score: [4.2, 5.3], interlock: [4, 5], lenPow: [0.6, 0.5], straight: [0.35, 0.28] },
+  { from: 151, to: 200, size: [33, 40], cube: [20, 22], cubeFill: [0.78, 0.82], cross: [0.65, 0.8], turns: [9, 12], fill: [0.85, 0.9], lives: 2, score: [5.3, 6.5], interlock: [5, 6], lenPow: [0.5, 0.4], straight: [0.28, 0.2] },
 ];
 
 export function difficulty(mode, level) {
@@ -52,14 +57,17 @@ export function difficulty(mode, level) {
   if (tier < 0) tier = TIER_PARAMS.length - 1;
   const T = TIER_PARAMS[tier];
   const t = (level - T.from) / Math.max(1, T.to - T.from);
-  let size = Math.round(lerp(mode === 'cube' || mode === 'sphere' ? T.cube : T.size, t));
+  const solid = mode === 'cube' || mode === 'sphere';
+  let size = Math.round(lerp(solid ? T.cube : T.size, t));
   // sphere: size = cells per region side (12 regions vs 6 cube faces)
   if (mode === 'sphere') size = Math.max(5, Math.round(size * 0.75));
   if (mode === 'diag') size = Math.max(5, Math.round(size * 0.85));
   const turns = Math.round(lerp(T.turns, t));
   return {
     tier, size, turns, lives: T.lives,
-    fill: lerp(T.fill, t),
+    fill: lerp(solid ? T.cubeFill : T.fill, t),
+    cross: solid ? lerp(T.cross, t) : 0,
+    away: solid ? AWAY : 0,
     minLen: 2,
     maxLen: Math.min(4 + turns * 2, 28),
     straight: lerp(T.straight, t),
@@ -69,6 +77,15 @@ export function difficulty(mode, level) {
     gapFill: tier >= 2, // Ekspert, Majstor: fill the gaps with blocked arrows
     warp: Math.max(0, Math.min(1, (level - 1) / 199)), // sphere: how much the borders wind
   };
+}
+
+// steps from every cell to the nearest cell next to another face / region
+function edgeDistance(topo) {
+  const dist = new Int32Array(topo.size).fill(-1), q = [];
+  const nb = (c) => topo.dirsAt(c).map((d) => topo.walk(c, d)).filter(Boolean).map((w) => w.cell);
+  for (let c = 0; c < topo.size; c++) if (nb(c).some((n) => topo.zone(n) !== topo.zone(c))) { dist[c] = 0; q.push(c); }
+  for (let i = 0; i < q.length; i++) for (const n of nb(q[i])) if (dist[n] < 0) { dist[n] = dist[q[i]] + 1; q.push(n); }
+  return dist;
 }
 
 // ---------- 1. build one board ----------
@@ -81,6 +98,7 @@ function build(topo, P, rand, rocks = []) {
   const arrows = [];
   const target = P.fill * topo.size;
   let used = 0, fails = 0;
+  const dist = P.cross ? edgeDistance(topo) : null;
 
   const shuffle = (a) => {
     a = a.slice();
@@ -112,7 +130,10 @@ function build(topo, P, rand, rocks = []) {
 
   function grow(head, d, r) {
     const cells = [head], own = new Set(cells), ownEdges = new Set();
-    const L = P.minLen + Math.floor(Math.pow(rand(), P.lenPow) * (P.maxLen - P.minLen + 1));
+    let L = P.minLen + Math.floor(Math.pow(rand(), P.lenPow) * (P.maxLen - P.minLen + 1));
+    // some arrows are "crossers": the body heads for the nearest edge and over it
+    const crosser = dist && rand() < P.cross;
+    if (crosser) L = Math.max(L, Math.min(P.maxLen + 4, dist[head] + 4));
     let cur = head, travel = d, turns = 0;
     while (cells.length < L) {
       let cands;
@@ -121,6 +142,13 @@ function build(topo, P, rand, rocks = []) {
         cands = shuffle(topo.dirsAt(cur).filter((nd) => dot(nd, travel) >= 0 && (turns < P.turns || same(nd, travel))));
         const si = cands.findIndex((nd) => same(nd, travel));
         if (si > 0 && rand() < P.straight) cands.unshift(cands.splice(si, 1)[0]);
+        if (crosser) {
+          const z = topo.zone(cur), key = (nd) => {
+            const w = topo.walk(cur, neg(nd));
+            return !w ? 1e9 : topo.zone(w.cell) !== z ? -1 : dist[w.cell];
+          };
+          cands = cands.map((nd) => [key(nd), nd]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+        }
       }
       let moved = false;
       for (const nd of cands) {
@@ -229,7 +257,7 @@ function build(topo, P, rand, rocks = []) {
 }
 
 // ---------- 2. score a board (greedy play) ----------
-// -> { solvable, score, free0, order }. Removing an arrow never blocks another
+// -> { solvable, score, free0, away, order }. Removing an arrow never blocks another
 // one, so greedy play solves every solvable board. Rocks never move; a locked
 // arrow (a.lock = id of its key arrow) waits until the key arrow is out.
 export function analyse(topo, arrows, rocks = []) {
@@ -260,6 +288,15 @@ export function analyse(topo, arrows, rocks = []) {
   const wait = (b, a) => { if (!waiting.has(b)) waiting.set(b, []); waiting.get(b).push(a); };
   for (const a of arrows) { const b = holdsUp(a); if (b < 0) free.push(a); else wait(b, a); }
   const free0 = free.length;
+  // blocked arrows whose blocker has its head on another face / region
+  const byId = new Map(arrows.map((a) => [a.id, a]));
+  const zoneOf = (a) => topo.zone(a.cells[a.cells.length - 1]);
+  let blocked = 0, far = 0;
+  for (const a of arrows) {
+    const b = byId.get(blocker(a));
+    if (b) { blocked++; if (zoneOf(b) !== zoneOf(a)) far++; }
+  }
+  const away = far / Math.max(1, blocked);
   let left = arrows.length, sum = 0, steps = 0;
   while (free.length) {
     sum += (left + 1) / (free.length + 1); steps++;
@@ -273,7 +310,7 @@ export function analyse(topo, arrows, rocks = []) {
     for (const w of waiting.get(a.id) || []) { const b = holdsUp(w); if (b < 0) free.push(w); else wait(b, w); }
     waiting.delete(a.id);
   }
-  return { solvable: left === 0, score: sum / Math.max(1, steps), free0: free0 / Math.max(1, arrows.length), order };
+  return { solvable: left === 0, score: sum / Math.max(1, steps), free0: free0 / Math.max(1, arrows.length), away, order };
 }
 
 // ---------- 3. tighten: turn arrows around while it makes the board harder ----------
@@ -288,14 +325,18 @@ function flipped(topo, a) {
 
 function tighten(topo, arrows, P, rand, tries, rocks) {
   let cur = analyse(topo, arrows, rocks);
-  for (let k = 0; k < tries && cur.score < P.score; k++) {
+  // first the score; then flips that send blockers to other faces are kept too,
+  // as long as the score does not drop (much)
+  for (let k = 0; k < tries && (cur.score < P.score || cur.away < P.away); k++) {
     const i = Math.floor(rand() * arrows.length);
     const f = flipped(topo, arrows[i]);
     if (!f) continue;
     const old = arrows[i];
     arrows[i] = f;
     const r = analyse(topo, arrows, rocks);
-    if (r.solvable && r.score > cur.score) cur = r; else arrows[i] = old;
+    const better = cur.score < P.score ? r.score > cur.score
+      : r.away > cur.away && r.score >= Math.min(cur.score, P.score + 0.4) - 0.05 && r.score <= Math.max(cur.score, P.score + 0.4);
+    if (r.solvable && better) cur = r; else arrows[i] = old;
   }
   return cur;
 }
@@ -345,9 +386,10 @@ export function generateLevel(mode, level, opts = {}) {
   for (let k = 0; k < candidates; k++) {
     const arrows = build(topo, P, rand, rocks);
     const r = tighten(topo, arrows, P, rand, tries, rocks);
-    const miss = Math.abs(r.score - P.score) + (r.score < P.score ? 0 : 0.5); // prefer reaching it from below
+    const miss = Math.abs(r.score - P.score) + (r.score < P.score ? 0 : 0.5) // prefer reaching it from below
+      + 4 * Math.max(0, P.away - r.away); // and blockers on other faces
     if (!best || miss < best.miss) best = { arrows, miss, ...r };
-    if (Math.abs(r.score - P.score) < 0.15) break;
+    if (Math.abs(r.score - P.score) < 0.15 && r.away >= P.away) break;
   }
   const colors = rng(level * 31 + 7);
   const pal = PALETTE.slice().sort(() => colors() - 0.5);
