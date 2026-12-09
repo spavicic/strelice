@@ -38,7 +38,7 @@ ima blokadu s vrhom na drugom licu, što igrača tjera da okreće kocku.
 - **Ključ i lokot** (značke iste boje): strelica s lokotom ne može krenuti dok
   strelica s ključem ne izađe; dodir zaključane ne troši život, nego pokaže ključ.
 - **Kamen** (sivi kamen, pojedinačno ili u hrpicama od 2–3 polja): nikad se ne miče
-  i blokira put; od oko 2,5 % ploče na prvoj razini do 6 % na zadnjoj.
+  i blokira put; od oko 1,2 % ploče na prvoj razini do 3,2 % na zadnjoj.
 
 Količina raste s razinom; generator provjerava da je svaka razina rješiva.
 

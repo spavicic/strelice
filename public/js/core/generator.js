@@ -344,10 +344,10 @@ function tighten(topo, arrows, P, rand, tries, rocks) {
 // ---------- 5. special arrows (optional, setting "Posebne strelice") ----------
 // Rocks are placed before the arrows (they shape the board), ice and key/lock
 // pairs are added afterwards. Their number grows with the level.
-// Rocks come in small piles of 1-3 cells (more cells on higher levels):
-// about 2.5 % of the board at level 1, 6 % at level 200, at least 4 cells.
+// Rocks come in small piles of 1-3 cells: about 1.2 % of the board at
+// level 1, 3.2 % at level 200.
 function pickRocks(topo, level, rand) {
-  const t = (level - 1) / 199, n = Math.max(4, Math.round(topo.size * (0.025 + 0.035 * t)));
+  const t = (level - 1) / 199, n = Math.round(topo.size * (0.012 + 0.02 * t));
   const rocks = new Set();
   for (let k = 0; rocks.size < n && k < n * 20; k++) {
     let c = Math.floor(rand() * topo.size);
