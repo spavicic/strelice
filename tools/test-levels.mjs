@@ -37,7 +37,7 @@ for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
 for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
   const t0 = performance.now();
   let n = 0, rocks = 0, ice = 0, locks = 0;
-  for (let level = 1; level <= LEVELS; level += 3) {
+  for (let level = 1; level <= LEVELS; level++) {
     const lv = generateLevel(mode, level, { specials: true });
     n++;
     const rock = new Set(lv.rocks);

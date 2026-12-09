@@ -212,6 +212,33 @@ export function frost(c, path, width) {
 }
 
 // a rock: the cell's outline shrunk towards its centre
-export function rockPoly(corners, centre, k = 0.78) {
+export function rockPoly(corners, centre, k = 0.86) {
   return corners.map((q) => q.map((v, i) => centre[i] + (v - centre[i]) * k));
+}
+
+// Draws a rock into a cell given its 4 corners on screen: a lumpy stone with an
+// outline, a lit top and a crack, slightly different for every cell (seed).
+export function drawRock(c, q, seed) {
+  let s = seed * 9301 + 49297;
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const cx = (q[0][0] + q[1][0] + q[2][0] + q[3][0]) / 4, cy = (q[0][1] + q[1][1] + q[2][1] + q[3][1]) / 4;
+  const toC = (p, k) => [cx + (p[0] - cx) * k, cy + (p[1] - cy) * k];
+  const pts = [];
+  for (let i = 0; i < 4; i++) {
+    pts.push(toC(q[i], 0.62 + rnd() * 0.12));                 // corners rounded off
+    pts.push(toC(mid(q[i], q[(i + 1) % 4], 0.5), 0.86 + rnd() * 0.1)); // sides bulge
+  }
+  const size = Math.hypot(q[2][0] - q[0][0], q[2][1] - q[0][1]);
+  const path = (P) => { c.beginPath(); P.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); };
+  path(pts);
+  c.fillStyle = SPECIAL.rock; c.fill();
+  c.lineJoin = 'round'; c.lineWidth = Math.max(1, size * 0.05); c.strokeStyle = '#3d4249'; c.stroke();
+  // lit top-left face
+  path(pts.map(([x, y]) => [cx + (x - cx) * 0.55 - size * 0.07, cy + (y - cy) * 0.5 - size * 0.08]));
+  c.fillStyle = 'rgba(255,255,255,0.22)'; c.fill();
+  // a crack
+  c.beginPath();
+  c.moveTo(...toC(pts[1], 0.75)); c.lineTo(cx + (rnd() - 0.5) * size * 0.15, cy + (rnd() - 0.5) * size * 0.15); c.lineTo(...toC(pts[4 + Math.floor(rnd() * 3)], 0.7));
+  c.lineWidth = Math.max(1, size * 0.035); c.strokeStyle = 'rgba(40,44,50,0.7)'; c.stroke();
 }

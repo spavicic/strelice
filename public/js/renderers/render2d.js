@@ -1,5 +1,5 @@
 // Flat board renderer (modes "flat" and "diag"). Pinch / wheel to zoom, drag to pan.
-import { Animator, Pointer, themeColors, mix, segDist, CUBE_STYLES, look, SPECIAL, badges, drawBadge, frost } from './common.js';
+import { Animator, Pointer, themeColors, mix, segDist, CUBE_STYLES, look, SPECIAL, badges, drawBadge, frost, drawRock } from './common.js';
 
 export class Renderer2D {
   constructor(canvas, engine, onTap) {
@@ -100,10 +100,9 @@ export class Renderer2D {
     }
 
     // rocks
-    c.fillStyle = SPECIAL.rock;
     for (const r of this.engine.rocks) {
       const [x, y] = this.topo.xy(r);
-      c.beginPath(); c.roundRect(this.ox + (x + 0.12) * sc, this.oy + (y + 0.12) * sc, sc * 0.76, sc * 0.76, sc * 0.2); c.fill();
+      drawRock(c, [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]].map(([u, v]) => [this.ox + u * sc, this.oy + v * sc]), r);
     }
 
     c.lineCap = 'round'; c.lineJoin = 'round';

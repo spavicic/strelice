@@ -32,12 +32,13 @@ namjerno vodi tijelo prema najbližem bridu (granici) i preko njega, pa i preko
 više bridova. Generator pazi i da barem otprilike četvrtina blokiranih strelica
 ima blokadu s vrhom na drugom licu, što igrača tjera da okreće kocku.
 
-## Posebne strelice (postavka, zadano isključeno)
+## Posebne strelice (postavka, zadano uključeno)
 
 - **Led** (cijan, isprekidano): prvi dodir samo razbije led, bez gubitka života.
 - **Ključ i lokot** (značke iste boje): strelica s lokotom ne može krenuti dok
   strelica s ključem ne izađe; dodir zaključane ne troši život, nego pokaže ključ.
-- **Kamen** (sivi blok): nikad se ne miče i blokira put.
+- **Kamen** (sivi kamen, pojedinačno ili u hrpicama od 2–3 polja): nikad se ne miče
+  i blokira put; od oko 2,5 % ploče na prvoj razini do 6 % na zadnjoj.
 
 Količina raste s razinom; generator provjerava da je svaka razina rješiva.
 

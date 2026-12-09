@@ -1,7 +1,7 @@
 // Surface-cube renderer: arrows drawn on the six faces of a cube.
 // Drag to rotate, pinch / wheel to zoom. Orthographic projection on a 2D canvas
 // (no 3D library needed): the visible faces of a convex cube never overlap.
-import { Animator, Pointer, themeColors, mix, shade, segDist, CUBE_STYLES, look, SPECIAL, badges, drawBadge, frost, rockPoly } from './common.js';
+import { Animator, Pointer, themeColors, mix, shade, segDist, CUBE_STYLES, look, SPECIAL, badges, drawBadge, frost, rockPoly, drawRock } from './common.js';
 import { N6, add, dot, same } from '../core/topology.js';
 
 export const LIGHT = (() => { const v = [-0.4, 0.7, 0.6]; const l = Math.hypot(...v); return v.map((x) => x / l); })();
@@ -199,11 +199,9 @@ export class Renderer3D {
   // rocks on face f (or, with f undefined, every rock that can be seen)
   drawRocks(f) {
     const c = this.ctx, T = this.topo;
-    c.fillStyle = SPECIAL.rock;
     for (const r of this.engine.rocks) {
       if (f === undefined ? !this.markVisible(T.pos(r)) : !same(T.normal(r), N6[f])) continue;
-      const poly = rockPoly(T.cellCorners(r), T.pos(r)).map((p) => this.P(p));
-      c.beginPath(); poly.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill();
+      drawRock(c, rockPoly(T.cellCorners(r), T.pos(r), 1).map((p) => this.P(p)), r);
     }
   }
   markVisible(p) { const f = this.faceOf(p, p); return f < 0 || this.visible[f]; }

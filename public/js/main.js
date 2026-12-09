@@ -20,7 +20,7 @@ const COLORS = ['#e8590c', '#d6336c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00'
 const freshData = () => ({ levels: 2, history: [] });
 // defaults + migrations for one player's data
 function normalize(d) {
-  d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', lives: 3, specials: false, history: [] }, d);
+  d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', lives: 3, specials: true, history: [] }, d);
   d.unlocked = { flat: 1, diag: 1, cube: 1, sphere: 1, ...d.unlocked }; // modes added later
   // v2 levels (1.8.0): Easy/Medium were dropped, old level 31 is about the new level 1.
   // Keep the player's place; old stars belong to boards that no longer exist.
@@ -33,6 +33,8 @@ function normalize(d) {
     d.levels = 2;
   }
   if (!d.speedChosen) d.speed = 'vfast';
+  // 1.16.0: special arrows are on by default (also for players made before)
+  if (!d.specialsOn) { d.specials = true; d.specialsOn = true; }
   return d;
 }
 
