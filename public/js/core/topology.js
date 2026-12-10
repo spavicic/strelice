@@ -247,7 +247,137 @@ function mulberry(seed) {
 }
 
 // shape: extra parameters of a level's board (sphere borders)
+// Surface of two cubes of different sizes that touch or cross: A spans
+// [0, n]^3, B spans o .. o + b. Cells are the unit squares on the outside of
+// both. At an outer edge an arrow flies off, as on one cube; at an inner edge,
+// where it meets the other cube's wall, it climbs the wall.
+const D6 = (t) => (t[0] ? (t[0] > 0 ? 0 : 1) : t[1] ? (t[1] > 0 ? 2 : 3) : t[2] > 0 ? 4 : 5);
+
+export class TwinTopology extends CubeTopology {
+  constructor(n, { b, o }) {
+    super(0);
+    Object.assign(this, { kind: 'twin', n, boxes: [[[0, 0, 0], [n, n, n]], [o, o.map((v) => v + b)]] });
+    for (const [lo, hi] of this.boxes) for (const nr of N6) {
+      const a = nr.findIndex((v) => v !== 0), u = (a + 1) % 3, v = (a + 2) % 3;
+      for (let i = lo[u]; i < hi[u]; i++) for (let j = lo[v]; j < hi[v]; j++) {
+        const p = [0, 0, 0];
+        p[a] = nr[a] > 0 ? hi[a] : lo[a]; p[u] = i + 0.5; p[v] = j + 0.5;
+        if (this.solid(add(p, nr, 0.5)) || this.index.has(this.key(p))) continue; // inside the other cube
+        this.index.set(this.key(p), this.cells.length);
+        this.cells.push({ p, n: nr });
+      }
+    }
+    this.size = this.cells.length;
+    // bounding box centre; R sets the drawing scale
+    const lo = o.map((v) => Math.min(0, v)), hi = o.map((v) => Math.max(n, v + b));
+    this.center = lo.map((v, i) => (v + hi[i]) / 2);
+    let r = 0;
+    for (const bx of this.boxes) for (let k = 0; k < 8; k++) r = Math.max(r, Math.hypot(...this.center.map((v, i) => bx[(k >> i) & 1][i] - v)));
+    this.R = (r * 1.88) / 2.3;
+    this.zones = this.cells.map(({ p, n: nr }) => D6(nr) + (this.inBox(add(p, nr, -0.5), 0) ? 0 : 6));
+    this.next = new Int32Array(this.size * 6).fill(-1); // escape ray steps
+    for (let c = 0; c < this.size; c++) for (const t of this.dirsAt(c)) {
+      const w = this.walk(c, t);
+      if (!w.outer) this.next[c * 6 + D6(t)] = w.cell;
+    }
+  }
+  inBox(p, k) { const [lo, hi] = this.boxes[k]; return p.every((v, i) => v > lo[i] && v < hi[i]); }
+  solid(p) { return this.inBox(p, 0) || this.inBox(p, 1); }
+  zone(c) { return this.zones[c]; }
+  walk(c, t) {
+    const { p, n: nr } = this.cells[c], at = (q) => this.index.get(this.key(q)), side = add(p, t);
+    if (this.solid(add(side, nr, 0.5))) return { cell: at(add(add(p, t, 0.5), nr, 0.5)), d: nr }; // up the wall
+    if (this.solid(add(side, nr, -0.5))) return { cell: at(side), d: t };
+    return { cell: at(add(add(p, t, 0.5), nr, -0.5)), d: neg(nr), outer: true }; // over the edge
+  }
+  rayStep(c, t) { return this.next[c * 6 + D6(t)]; }
+  pathPoints(cells) {
+    const pts = [this.pos(cells[0])];
+    for (let i = 1; i < cells.length; i++) {
+      const a = this.cells[cells[i - 1]], b = this.cells[cells[i]];
+      // point on the edge, outer or inner
+      if (!same(a.n, b.n)) pts.push(add(a.p, b.n, dot(add(b.p, a.p, -1), b.n)));
+      pts.push(b.p);
+    }
+    return pts;
+  }
+  extend(a, k) {
+    let c = a.cells[a.cells.length - 1], d = a.dir;
+    for (; k > 0; k--) {
+      const n = this.rayStep(c, d);
+      if (n < 0) break;
+      d = rayDir(this, c, d, n); c = n;
+    }
+    return add(this.pos(c), d, k);
+  }
+  // is there something solid between p and a viewer far away in direction V?
+  hides(p, V) {
+    for (const [lo, hi] of this.boxes) {
+      let t0 = 1e-3, t1 = Infinity;
+      for (let i = 0; i < 3 && t0 < t1; i++) {
+        const l = lo[i] + 1e-3 - p[i], h = hi[i] - 1e-3 - p[i];
+        if (Math.abs(V[i]) < 1e-9) { if (l > 0 || h < 0) t1 = -1; continue; }
+        const x = l / V[i], y = h / V[i];
+        t0 = Math.max(t0, Math.min(x, y)); t1 = Math.min(t1, Math.max(x, y));
+      }
+      if (t0 < t1) return true;
+    }
+    return false;
+  }
+  // The outside as rectangles facing V, back to front. Space is cut by the
+  // planes of both cubes into blocks; a block can only hide blocks that come
+  // earlier in this order along every axis, so painting in order is enough.
+  patches(V) {
+    const cuts = [0, 1, 2].map((i) => [...new Set(this.boxes.flatMap((b) => [b[0][i], b[1][i]]))].sort((x, y) => x - y));
+    const seq = cuts.map((c, i) => { const s = [...Array(c.length - 1).keys()]; return V[i] < 0 ? s.reverse() : s; });
+    const out = [];
+    for (const i of seq[0]) for (const j of seq[1]) for (const k of seq[2]) {
+      const lo = [i, j, k].map((q, x) => cuts[x][q]), hi = [i, j, k].map((q, x) => cuts[x][q + 1]);
+      const mid = lo.map((v, x) => (v + hi[x]) / 2);
+      if (!this.solid(mid)) continue;
+      for (const nr of N6) {
+        if (dot(nr, V) <= 1e-6) continue;
+        const ax = nr.findIndex((v) => v !== 0), u = (ax + 1) % 3, v = (ax + 2) % 3, val = nr[ax] > 0 ? hi[ax] : lo[ax];
+        const over = mid.slice(); over[ax] = val + nr[ax] * 0.5;
+        if (this.solid(over)) continue;
+        // sides in drawing order (v0, u1, v1, u0): a real edge, or the face goes on?
+        const edges = [[v, lo[v] - 0.5], [u, hi[u] + 0.5], [v, hi[v] + 0.5], [u, lo[u] - 0.5]].map(([x, s]) => {
+          const q = mid.slice(), r = over.slice(); q[x] = s; r[x] = s;
+          return !this.solid(q) || this.solid(r);
+        });
+        out.push({ n: nr, ax, u, v, val, u0: lo[u], u1: hi[u], v0: lo[v], v1: hi[v], second: !this.inBox(mid, 0), edges });
+      }
+    }
+    return out;
+  }
+}
+
+// direction of an escape ray after the step c -> n: it turns where it climbs a wall
+export function rayDir(topo, c, d, n) {
+  return topo.kind === 'twin' && dot(d, topo.normal(n)) !== 0 ? topo.normal(c) : d;
+}
+
+// Two cubes for a level: the second sits on a face of the first, crosses its
+// edge, or crosses its corner, and sinks in deeper on higher levels.
+export function twinShape(n, level) {
+  const rand = mulberry(level * 7919 + 29), t = Math.min(1, (level - 1) / 199);
+  const kind = (level - 1) % 3; // 0 face (touching), 1 edge, 2 corner
+  let b = Math.round(n * (0.65 + 0.3 * rand()));
+  b = Math.max(3, Math.min(b, n - [3, 2, 1][kind]));
+  const m = Math.max(1, Math.round(b * (0.35 + 0.2 * t))); // overlap
+  const axes = [0, 1, 2], o = [0, 0, 0];
+  for (let i = 2; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [axes[i], axes[j]] = [axes[j], axes[i]]; }
+  const signs = axes.map(() => (rand() < 0.5 ? 1 : -1));
+  if (kind === 2 && signs.every((s) => s === signs[0])) signs[0] = -signs[0]; // not hidden behind at the start
+  axes.forEach((ax, i) => {
+    if (i <= kind) { const k = kind === 0 ? 0 : m; o[ax] = signs[i] > 0 ? n - k : k - b; }
+    else o[ax] = 1 + Math.floor(rand() * (n - b - 1));
+  });
+  return { b, o };
+}
+
 export function makeTopology(mode, size, shape) {
+  if (mode === 'twin') return new TwinTopology(size, shape);
   if (mode === 'cube') return new CubeTopology(size);
   if (mode === 'sphere') return new SphereTopology(size, shape);
   return new FlatTopology(size, size, mode === 'diag');

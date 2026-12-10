@@ -7,7 +7,7 @@ const LEVELS = Number(process.argv[2] || 200);
 let bad = 0;
 const fail = (...m) => { bad++; console.log('FAIL', ...m); };
 
-for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
+for (const mode of ['flat', 'diag', 'cube', 'sphere', 'twin']) {
   const rows = [];
   const t0 = performance.now();
   for (let level = 1; level <= LEVELS; level++) {
@@ -34,7 +34,7 @@ for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
   console.log(mode.padEnd(5), `${Math.round(performance.now() - t0)}ms`, '|', rows.join(' | '));
 }
 // special arrows (rocks, ice, key/lock): every 3rd level, must stay solvable
-for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
+for (const mode of ['flat', 'diag', 'cube', 'sphere', 'twin']) {
   const t0 = performance.now();
   let n = 0, rocks = 0, ice = 0, locks = 0;
   for (let level = 1; level <= LEVELS; level++) {
@@ -56,4 +56,4 @@ for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
   console.log(mode.padEnd(5), 'specials', `${Math.round(performance.now() - t0)}ms`, '|', n, 'levels,', rocks, 'rocks,', ice, 'ice,', locks, 'locks');
 }
 if (bad) { console.error(bad, 'problems'); process.exit(1); }
-console.log(`all ${LEVELS * 4} levels valid and solvable`);
+console.log(`all ${LEVELS * 5} levels valid and solvable`);

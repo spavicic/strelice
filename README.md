@@ -11,6 +11,7 @@ putanji. Ako je put blokiran, gubiš život. Cilj: očistiti ploču.
 | **Ravno** | segmenti samo vodoravno / okomito, zavoji od 90° |
 | **Koso** | uz to i dijagonalni segmenti (zavoji 45° / 90°); dijagonale se ne smiju križati |
 | **Kocka** | strelice po 6 površina kocke, tijela smiju prelaziti preko bridova. Izlaz je *tangencijalan*: zraka ide po licu na kojem je vrh, a na bridu strelica odleti s kocke ravno van. Kocka se okreće prstom. |
+| **Dvije kocke** | dvije kocke različitih veličina koje se diraju (manja stoji na licu veće) ili sijeku (preko brida ili vrha). Na vanjskom bridu strelica odleti, a kad naiđe na zid druge kocke, penje se uz njega i odleti na njegovu bridu. Veličina prve kocke raste od 8×8 do 14×14. |
 | **Kugla** | strelice po kugli, po meridijanima i paralelama. Granice dijele kuglu na 12 područja; zraka staje na granici i strelica odleti po tangenti. Na razini 1 granice su pravilne (6 meridijana svakih 60°, ekvator, polarni krugovi na ±60°), a s razinom sve više vijugaju. Polarne kape su prazne. |
 
 Razine se generiraju proceduralno (seed = način + broj razine), pa se ništa ne
@@ -119,6 +120,7 @@ public/
   js/renderers/
     render2d.js     Canvas 2D: zmijske animacije, pinch-zoom, pomicanje
     render3d.js     kocka (ortografska projekcija na Canvasu, bez 3D biblioteke)
+    renderTwin.js   dvije kocke (zaklanjanje: što je vidljivo i što se može dodirnuti)
     renderSphere.js kugla (nasljeđuje okretanje, zoom i odabir od kocke)
     common.js       animator (pomak duž polilinije), unos dodirom, boje teme
   js/main.js        izbornik, postavke, napredak (localStorage), service worker

@@ -4,6 +4,7 @@ import { Engine } from './core/engine.js';
 import { Renderer2D } from './renderers/render2d.js';
 import { Renderer3D } from './renderers/render3d.js';
 import { RendererSphere } from './renderers/renderSphere.js';
+import { RendererTwin } from './renderers/renderTwin.js';
 import { sfx } from './audio.js';
 import { motion, look, CUBE_STYLES } from './renderers/common.js';
 
@@ -21,7 +22,7 @@ const freshData = () => ({ levels: 2, history: [] });
 // defaults + migrations for one player's data
 function normalize(d) {
   d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', lives: 3, specials: true, history: [] }, d);
-  d.unlocked = { flat: 1, diag: 1, cube: 1, sphere: 1, ...d.unlocked }; // modes added later
+  d.unlocked = { flat: 1, diag: 1, cube: 1, sphere: 1, twin: 1, ...d.unlocked }; // modes added later
   // v2 levels (1.8.0): Easy/Medium were dropped, old level 31 is about the new level 1.
   // Keep the player's place; old stars belong to boards that no longer exist.
   if ((d.levels || 1) < 2) {
@@ -97,7 +98,7 @@ function startLevel(mode, level) {
   view?.destroy();
   show('game');
   $('#game').dataset.mode = mode;
-  const View = { cube: Renderer3D, sphere: RendererSphere }[mode] || Renderer2D;
+  const View = { cube: Renderer3D, sphere: RendererSphere, twin: RendererTwin }[mode] || Renderer2D;
   view = new View(cv, engine, onTap);
   hideOverlay();
   updateHud();

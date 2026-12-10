@@ -13,13 +13,14 @@
 // 4. Several candidate boards are built and the one closest to the target wins.
 // Everything uses a seeded RNG, so a level number always gives the same board.
 
-import { makeTopology, neg, dot, same, ROCK } from './topology.js';
+import { makeTopology, neg, dot, same, ROCK, rayDir, twinShape } from './topology.js';
 
 export const MODES = {
   flat: { id: 'flat', name: 'Ravno', desc: 'Vodoravno i okomito' },
   diag: { id: 'diag', name: 'Koso', desc: 'Ravno + dijagonale' },
   cube: { id: 'cube', name: 'Kocka', desc: 'Strelice po površini kocke' },
   sphere: { id: 'sphere', name: 'Kugla', desc: 'Strelice po površini kugle' },
+  twin: { id: 'twin', name: 'Dvije kocke', desc: 'Kocke koje se diraju ili sijeku' },
 };
 
 export const TIERS = ['Teško', 'Vrlo teško', 'Ekspert', 'Majstor'];
@@ -40,16 +41,16 @@ const lerp = ([a, b], t) => a + (b - a) * Math.max(0, Math.min(1, t));
 // Four categories of 50 levels. score = target difficulty score (see above),
 // interlock = candidate arrows compared per placement, lenPow < 1 favours long
 // arrows, straight = chance to keep going straight while growing a body.
-// Cube and sphere only: cube = face size, cubeFill = fill, cross = chance that a
+// Cube, sphere and two cubes only: cube / twin = face size, cubeFill = fill, cross = chance that a
 // growing body heads for the nearest edge (border) and over it.
 // AWAY: at least this share of the blocked arrows should have their blocker's
 // head on another face (region), so the player has to turn the cube to find it.
 const AWAY = 0.25;
 const TIER_PARAMS = [
-  { from: 1, to: 50, size: [14, 20], cube: [12, 15], cubeFill: [0.72, 0.76], cross: [0.2, 0.35], turns: [3, 5], fill: [0.7, 0.76], lives: 3, score: [2.4, 3.2], interlock: [2, 3], lenPow: [0.8, 0.7], straight: [0.5, 0.42] },
-  { from: 51, to: 100, size: [20, 26], cube: [15, 18], cubeFill: [0.76, 0.79], cross: [0.35, 0.5], turns: [5, 7], fill: [0.76, 0.8], lives: 3, score: [3.2, 4.2], interlock: [3, 4], lenPow: [0.7, 0.6], straight: [0.42, 0.35] },
-  { from: 101, to: 150, size: [26, 33], cube: [18, 20], cubeFill: [0.77, 0.8], cross: [0.5, 0.65], turns: [7, 9], fill: [0.8, 0.85], lives: 2, score: [4.2, 5.3], interlock: [4, 5], lenPow: [0.6, 0.5], straight: [0.35, 0.28] },
-  { from: 151, to: 200, size: [33, 40], cube: [20, 22], cubeFill: [0.78, 0.82], cross: [0.65, 0.8], turns: [9, 12], fill: [0.85, 0.9], lives: 2, score: [5.3, 6.5], interlock: [5, 6], lenPow: [0.5, 0.4], straight: [0.28, 0.2] },
+  { from: 1, to: 50, size: [14, 20], cube: [12, 15], twin: [8, 9], cubeFill: [0.72, 0.76], cross: [0.2, 0.35], turns: [3, 5], fill: [0.7, 0.76], lives: 3, score: [2.4, 3.2], interlock: [2, 3], lenPow: [0.8, 0.7], straight: [0.5, 0.42] },
+  { from: 51, to: 100, size: [20, 26], cube: [15, 18], twin: [9, 11], cubeFill: [0.76, 0.79], cross: [0.35, 0.5], turns: [5, 7], fill: [0.76, 0.8], lives: 3, score: [3.2, 4.2], interlock: [3, 4], lenPow: [0.7, 0.6], straight: [0.42, 0.35] },
+  { from: 101, to: 150, size: [26, 33], cube: [18, 20], twin: [11, 13], cubeFill: [0.77, 0.8], cross: [0.5, 0.65], turns: [7, 9], fill: [0.8, 0.85], lives: 2, score: [4.2, 5.3], interlock: [4, 5], lenPow: [0.6, 0.5], straight: [0.35, 0.28] },
+  { from: 151, to: 200, size: [33, 40], cube: [20, 22], twin: [13, 14], cubeFill: [0.78, 0.82], cross: [0.65, 0.8], turns: [9, 12], fill: [0.85, 0.9], lives: 2, score: [5.3, 6.5], interlock: [5, 6], lenPow: [0.5, 0.4], straight: [0.28, 0.2] },
 ];
 
 export function difficulty(mode, level) {
@@ -57,8 +58,8 @@ export function difficulty(mode, level) {
   if (tier < 0) tier = TIER_PARAMS.length - 1;
   const T = TIER_PARAMS[tier];
   const t = (level - T.from) / Math.max(1, T.to - T.from);
-  const solid = mode === 'cube' || mode === 'sphere';
-  let size = Math.round(lerp(solid ? T.cube : T.size, t));
+  const solid = mode === 'cube' || mode === 'sphere' || mode === 'twin';
+  let size = Math.round(lerp(mode === 'twin' ? T.twin : solid ? T.cube : T.size, t));
   // sphere: size = cells per region side (12 regions vs 6 cube faces)
   if (mode === 'sphere') size = Math.max(5, Math.round(size * 0.75));
   if (mode === 'diag') size = Math.max(5, Math.round(size * 0.85));
@@ -124,7 +125,7 @@ function build(topo, P, rand, rocks = []) {
       const e = topo.diagEdge(c, d);
       if (e !== null) { if (edges.has(e ^ 1)) return null; crossings.add(e); }
       if (occ[n] >= 0) return null;
-      cells.add(n); c = n;
+      cells.add(n); d = rayDir(topo, c, d, n); c = n;
     }
   }
 
@@ -169,13 +170,23 @@ function build(topo, P, rand, rocks = []) {
     return { cells, edges: ownEdges };
   }
 
+  // does the way out lead up the wall of the other cube?
+  function climbs(head, d) {
+    if (topo.kind !== 'twin') return false;
+    for (let c = head, n; (n = topo.rayStep(c, d)) >= 0; c = n) if (dot(d, topo.normal(n)) !== 0) return true;
+    return false;
+  }
+
   function tryArrow(head = randomFree()) {
     if (head < 0 || occ[head] >= 0) return null;
-    for (const d of shuffle(topo.dirsAt(head))) {
+    const dirs = shuffle(topo.dirsAt(head));
+    // two cubes: rather point at the other cube's wall and climb it
+    if (topo.kind === 'twin') dirs.sort((x, y) => climbs(head, y) - climbs(head, x));
+    for (const d of dirs) {
       const r = ray(head, d);
       if (!r) continue;
       const body = grow(head, d, r);
-      if (body.cells.length >= P.minLen) return { cells: body.cells, dir: d, edges: body.edges, ray: r.cells };
+      if (body.cells.length >= P.minLen) return { cells: body.cells, dir: d, edges: body.edges, ray: r.cells, up: climbs(head, d) };
     }
     return null;
   }
@@ -206,7 +217,7 @@ function build(topo, P, rand, rocks = []) {
     for (let k = 0; k < P.interlock; k++) {
       const a = tryArrow();
       if (!a) continue;
-      const s = blocks(a) + a.cells.length * 0.05;
+      const s = blocks(a) + a.cells.length * 0.05 + (a.up ? 3 : 0);
       if (s > bestK) { best = a; bestK = s; }
     }
     if (best) { commit(best); fails = 0; } else fails++;
@@ -229,7 +240,7 @@ function build(topo, P, rand, rocks = []) {
       const e = topo.diagEdge(c, d);
       if (e !== null) { if (edges.has(e ^ 1)) break; crossings.add(e); }
       if (occ[n] >= 0) break;
-      cells.add(n); c = n;
+      cells.add(n); d = rayDir(topo, c, d, n); c = n;
     }
     return { cells, crossings };
   }
@@ -272,14 +283,14 @@ export function analyse(topo, arrows, rocks = []) {
     }
   }
   const blocker = (a) => {
-    let c = a.cells[a.cells.length - 1];
+    let c = a.cells[a.cells.length - 1], d = a.dir;
     for (;;) {
-      const n = topo.rayStep(c, a.dir);
+      const n = topo.rayStep(c, d);
       if (n < 0) return -1;
-      const e = topo.diagEdge(c, a.dir);
+      const e = topo.diagEdge(c, d);
       if (e !== null && edges.has(e ^ 1)) return edges.get(e ^ 1);
       if (occ[n] >= 0) return occ[n];
-      c = n;
+      d = rayDir(topo, c, d, n); c = n;
     }
   };
   const gone = new Set();
@@ -385,13 +396,13 @@ function addLocks(topo, arrows, rocks, level, rand) {
 // opts.specials: rocks, ice and key/lock arrows
 export function generateLevel(mode, level, opts = {}) {
   const P = difficulty(mode, level);
-  const shape = mode === 'sphere' ? { warp: P.warp, seed: level * 7919 + 17 } : undefined;
+  const shape = mode === 'sphere' ? { warp: P.warp, seed: level * 7919 + 17 } : mode === 'twin' ? twinShape(P.size, level) : undefined;
   const topo = makeTopology(mode, P.size, shape);
-  const rand = rng(({ flat: 1, diag: 2, cube: 3, sphere: 4 }[mode]) * 1000003 + level * 7919);
+  const rand = rng(({ flat: 1, diag: 2, cube: 3, sphere: 4, twin: 5 }[mode]) * 1000003 + level * 7919);
   const rocks = opts.specials ? pickRocks(topo, level, rand) : [];
   // keep the work per level roughly constant: fewer candidates on big boards
   const candidates = Math.max(2, Math.min(6, Math.round(6000 / topo.size)));
-  const effort = mode === 'cube' ? 1 : 1 + P.tier; // flat boards are cheap to score
+  const effort = mode === 'cube' || mode === 'twin' ? 1 : 1 + P.tier; // flat boards are cheap to score
   const tries = Math.round((effort * Math.min(400, 40000 / Math.sqrt(topo.size))) / candidates);
   let best = null;
   for (let k = 0; k < candidates; k++) {

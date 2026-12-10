@@ -1,5 +1,5 @@
 // Game engine: rules, collision detection, solver. No rendering in here.
-import { makeTopology, ROCK } from './topology.js';
+import { makeTopology, ROCK, rayDir } from './topology.js';
 
 // what an arrow bumps into when its way out is blocked by a rock
 const ROCK_HIT = { id: -1, rock: true };
@@ -41,16 +41,16 @@ export class Engine {
   // Cast the escape ray from the arrow head.
   // -> { blocker: arrow|null, steps } (steps = cells travelled before the hit / exit)
   probe(a) {
-    let c = this.head(a), k = 0;
+    let c = this.head(a), d = a.dir, k = 0;
     for (;;) {
-      const n = this.topo.rayStep(c, a.dir);
+      const n = this.topo.rayStep(c, d);
       k++;
       if (n < 0) return { blocker: null, steps: k };
-      const e = this.topo.diagEdge(c, a.dir);
+      const e = this.topo.diagEdge(c, d);
       if (e !== null && this.edges.has(e ^ 1)) return { blocker: this.arrows[this.edges.get(e ^ 1)], steps: k - 0.5 };
       if (this.occ[n] === ROCK) return { blocker: ROCK_HIT, steps: k };
       if (this.occ[n] >= 0) return { blocker: this.arrows[this.occ[n]], steps: k };
-      c = n;
+      d = rayDir(this.topo, c, d, n); c = n;
     }
   }
 

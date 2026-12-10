@@ -3,7 +3,7 @@
 // score = mean of (arrows left + 1) / (free arrows + 1) over a greedy play-through
 // depth = rounds needed when every free arrow is removed at once
 import { generateLevel, difficulty, analyse, TIERS } from '../public/js/core/generator.js';
-import { makeTopology, same } from '../public/js/core/topology.js';
+import { makeTopology, same, rayDir } from '../public/js/core/topology.js';
 
 function depth(topo, arrows) {
   let rest = arrows.slice(), d = 0;
@@ -24,19 +24,19 @@ function analyseFree(topo, arrows, a) {
     for (const c of b.cells) occ[c] = 1;
     for (let i = 1; i < b.cells.length; i++) { const e = topo.edgeBetween(b.cells[i - 1], b.cells[i]); if (e !== null) edges.add(e); }
   }
-  let c = a.cells.at(-1);
+  let c = a.cells.at(-1), d = a.dir;
   for (;;) {
-    const n = topo.rayStep(c, a.dir);
+    const n = topo.rayStep(c, d);
     if (n < 0) return true;
-    const e = topo.diagEdge(c, a.dir);
+    const e = topo.diagEdge(c, d);
     if (e !== null && edges.has(e ^ 1)) return false;
     if (occ[n] >= 0) return false;
-    c = n;
+    d = rayDir(topo, c, d, n); c = n;
   }
 }
 
 const LEVELS = [1, 25, 50, 51, 75, 100, 101, 125, 150, 151, 175, 200];
-for (const mode of ['flat', 'diag', 'cube', 'sphere']) {
+for (const mode of ['flat', 'diag', 'cube', 'sphere', 'twin']) {
   console.log(`\n${mode.padEnd(5)} lvl  tier        size arrows  len turns free@start depth score/target   ms`);
   for (const id of LEVELS) {
     const t0 = performance.now();
