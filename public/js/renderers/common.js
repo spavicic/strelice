@@ -32,7 +32,7 @@ export const CUBE_STYLES = {
   color: { name: 'šarena', face: null, line: null, edge: null, ink: null,
     width: 0.26, head: 1, danger: null, hint: null, light: [0.62, 0.38], border: '#adb5bd' },
   blueprint: { name: 'nacrt', face: '#1d4f91', line: 'rgba(255,255,255,0.08)', edge: 'rgba(255,255,255,0.35)', ink: '#f4f8ff', dot: 'rgba(255,255,255,0.22)',
-    width: 0.16, head: 0.8, danger: '#ffb703', hint: '#ffd43b', light: [0.7, 0.3], border: '#ff922b' },
+    width: 0.16, head: 0.8, danger: '#ff8787', hint: '#63e6be', light: [0.7, 0.3], border: '#ff922b' },
   dark: { name: 'tamna', face: '#23262f', line: 'rgba(255,255,255,0.05)', edge: 'rgba(255,255,255,0.22)', ink: '#eceef3', dot: 'rgba(255,255,255,0.13)',
     width: 0.15, head: 0.75, danger: '#ff6b6b', hint: '#ff6b6b', light: [0.72, 0.3], border: '#4dabf7' },
 };
@@ -49,13 +49,18 @@ export class Animator {
     const ext = a.pts.slice();
     const head = a.pts[a.pts.length - 1], h = ext.length - 1;
     const n = Math.ceil(steps + a.len + 3);
-    for (let k = 1; k <= n; k++) ext.push(this.extend ? this.extend(a, k) : add(head, a.dir, k));
+    const at = [h]; // index in ext of step k
+    for (let k = 1; k <= n; k++) {
+      const p = this.extend ? this.extend(a, k) : add(head, a.dir, k);
+      if (Array.isArray(p[0])) ext.push(...p); else ext.push(p);
+      at.push(ext.length - 1);
+    }
     const cum = cumulative(ext);
     // path length from the head to x steps ahead
     const ahead = (x) => {
       x = Math.max(0, Math.min(n, x));
       const i = Math.min(Math.floor(x), n - 1), f = x - i;
-      return cum[h + i] + (cum[h + i + 1] - cum[h + i]) * f - cum[h];
+      return cum[at[i]] + (cum[at[i + 1]] - cum[at[i]]) * f - cum[h];
     };
     return { ext, cum, ahead };
   }

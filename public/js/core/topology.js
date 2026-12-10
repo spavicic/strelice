@@ -11,6 +11,7 @@
 //   diagEdge(c, d)    for a diagonal move: key of the crossed square side, else null
 //   pathPoints(cells) polyline through the cells (adds cube-edge points)
 //   extend(a, k)      (optional) point k steps past the head on the way out
+//                     (or [edge point, point] when that step turns on an edge)
 
 export const add = (a, b, s = 1) => a.map((v, i) => v + b[i] * s);
 export const neg = (a) => a.map((v) => -v);
@@ -250,11 +251,12 @@ function mulberry(seed) {
 // Surface of two cubes of different sizes that touch or cross: A spans
 // [0, n]^3, B spans o .. o + b. Cells are the unit squares on the outside of
 // both. At an outer edge an arrow flies off, as on one cube; at an inner edge,
-// where it meets the other cube's wall, it climbs the wall.
+// where it meets the other cube's wall, it climbs the wall. A yellow outer edge
+// (setting "Žuti bridovi") is no way out: the arrow goes on over it.
 const D6 = (t) => (t[0] ? (t[0] > 0 ? 0 : 1) : t[1] ? (t[1] > 0 ? 2 : 3) : t[2] > 0 ? 4 : 5);
 
 export class TwinTopology extends CubeTopology {
-  constructor(n, { b, o }) {
+  constructor(n, { b, o, yellow = [] }) {
     super(0);
     Object.assign(this, { kind: 'twin', n, boxes: [[[0, 0, 0], [n, n, n]], [o, o.map((v) => v + b)]] });
     for (const [lo, hi] of this.boxes) for (const nr of N6) {
@@ -275,11 +277,44 @@ export class TwinTopology extends CubeTopology {
     for (const bx of this.boxes) for (let k = 0; k < 8; k++) r = Math.max(r, Math.hypot(...this.center.map((v, i) => bx[(k >> i) & 1][i] - v)));
     this.R = (r * 1.88) / 2.3;
     this.zones = this.cells.map(({ p, n: nr }) => D6(nr) + (this.inBox(add(p, nr, -0.5), 0) ? 0 : 6));
+    this.outer = {}; // outer edges: 'zone-zone' -> steps [cell, direction, next cell] over it
     this.next = new Int32Array(this.size * 6).fill(-1); // escape ray steps
     for (let c = 0; c < this.size; c++) for (const t of this.dirsAt(c)) {
       const w = this.walk(c, t);
-      if (!w.outer) this.next[c * 6 + D6(t)] = w.cell;
+      if (!w.outer) { this.next[c * 6 + D6(t)] = w.cell; continue; }
+      const key = [this.zone(c), this.zone(w.cell)].sort((x, y) => x - y).join('-');
+      (this.outer[key] ||= []).push([c, t, w.cell]);
     }
+    this.yellow = [];
+    for (const key of yellow) this.addYellow(key);
+  }
+  // Open an edge, unless an arrow could then run round and round for ever.
+  addYellow(key) {
+    const steps = this.outer[key];
+    for (const [c, t, w] of steps) this.next[c * 6 + D6(t)] = w;
+    const loops = steps.some(([c, d]) => {
+      for (let k = 0; k < this.size; k++) {
+        const n = this.rayStep(c, d);
+        if (n < 0) return false;
+        d = rayDir(this, c, d, n); c = n;
+      }
+      return true;
+    });
+    if (loops) for (const [c, t] of steps) this.next[c * 6 + D6(t)] = -1;
+    else this.yellow.push(key);
+    return !loops;
+  }
+  // the yellow edges as unit segments, for drawing
+  yellowSegments() {
+    return this.yellow.flatMap((key) => this.outer[key].filter(([c, , w]) => c < w).map(([c, t]) => {
+      const { p, n: nr } = this.cells[c], m = add(p, t, 0.5);
+      const s = [t[1] * nr[2] - t[2] * nr[1], t[2] * nr[0] - t[0] * nr[2], t[0] * nr[1] - t[1] * nr[0]];
+      return [add(m, s, -0.5), add(m, s, 0.5)];
+    }));
+  }
+  // outward normal at a point of an arrow that moves in direction u there (null in the air)
+  normalAt(p, u) {
+    return N6.find((nr) => Math.abs(dot(nr, u)) < 0.5 && this.solid(add(p, nr, -0.2)) && !this.solid(add(p, nr, 0.2))) || null;
   }
   inBox(p, k) { const [lo, hi] = this.boxes[k]; return p.every((v, i) => v > lo[i] && v < hi[i]); }
   solid(p) { return this.inBox(p, 0) || this.inBox(p, 1); }
@@ -302,13 +337,15 @@ export class TwinTopology extends CubeTopology {
     return pts;
   }
   extend(a, k) {
-    let c = a.cells[a.cells.length - 1], d = a.dir;
+    let c = a.cells[a.cells.length - 1], d = a.dir, edge = null;
     for (; k > 0; k--) {
-      const n = this.rayStep(c, d);
-      if (n < 0) break;
-      d = rayDir(this, c, d, n); c = n;
+      const n = this.rayStep(c, d), d0 = d;
+      if (n < 0) return add(this.pos(c), d, k);
+      d = rayDir(this, c, d, n);
+      edge = d === d0 ? null : add(this.pos(c), d0, 0.5); // it turns on an edge
+      c = n;
     }
-    return add(this.pos(c), d, k);
+    return edge ? [edge, this.pos(c)] : this.pos(c);
   }
   // is there something solid between p and a viewer far away in direction V?
   hides(p, V) {
@@ -352,9 +389,21 @@ export class TwinTopology extends CubeTopology {
   }
 }
 
-// direction of an escape ray after the step c -> n: it turns where it climbs a wall
+// direction of an escape ray after the step c -> n: it turns where it climbs a
+// wall or goes over a yellow edge
 export function rayDir(topo, c, d, n) {
-  return topo.kind === 'twin' && dot(d, topo.normal(n)) !== 0 ? topo.normal(c) : d;
+  if (topo.kind !== 'twin') return d;
+  const x = dot(d, topo.normal(n));
+  return x < 0 ? topo.normal(c) : x > 0 ? neg(topo.normal(c)) : d;
+}
+
+// Up to `count` yellow edges for a level (edges at least 3 cells long).
+export function pickYellow(n, shape, level, count) {
+  const topo = new TwinTopology(n, shape), rand = mulberry(level * 7919 + 31);
+  const keys = Object.keys(topo.outer).filter((k) => topo.outer[k].length >= 6);
+  for (let i = keys.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [keys[i], keys[j]] = [keys[j], keys[i]]; }
+  for (const k of keys) { if (topo.yellow.length >= count) break; topo.addYellow(k); }
+  return topo.yellow;
 }
 
 // Two cubes for a level: the second sits on a face of the first, crosses its

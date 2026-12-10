@@ -7,6 +7,7 @@ import { mat, mmul, axisRot, norm, cross, LIGHT, HINT_VIEW } from './render3d.js
 import { add, dot } from '../core/topology.js';
 import { shade } from './common.js';
 
+const YELLOW = '#ffd000';
 const lerp = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 export class RendererTwin extends RendererSphere {
@@ -59,6 +60,14 @@ export class RendererTwin extends RendererSphere {
         on([q[i], q[(i + 1) % 4]]); c.stroke();
       });
     }
+    // yellow edges, with a dark rim so they show on every style
+    const runs = this.topo.yellowSegments().flatMap((s) => this.visibleRuns(s));
+    for (const [color, w] of [['rgba(60,40,0,0.75)', 0.36], [YELLOW, 0.24]]) {
+      c.strokeStyle = color; c.lineWidth = Math.max(w * 14 * this.dpr, this.sc * w);
+      c.beginPath();
+      for (const r of runs) r.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.stroke();
+    }
   }
 
   drawTip(a, sh) {
@@ -69,8 +78,11 @@ export class RendererTwin extends RendererSphere {
       const d = Hp.map((v, k) => v - pts[i][k]);
       if (Math.hypot(...d) > 1e-4) { u = norm(d); break; }
     }
-    let n = this.topo.normal(a.cells[a.cells.length - 1]);
-    if (Math.abs(dot(n, u)) > 0.5) n = a.dir.map((v) => -v); // climbing the other cube's wall
+    // the face it is on (it may have climbed a wall or gone over a yellow edge);
+    // in the air it keeps the last one
+    const n = this.topo.normalAt(Hp, u) || (a.face && Math.abs(dot(a.face, u)) < 0.5 ? a.face : null)
+      || [[0, 1, 0], [1, 0, 0]].find((v) => Math.abs(dot(v, u)) < 0.5);
+    a.face = n;
     const w = norm(cross(n, u)), h = this.st.head;
     const tri = [add(Hp, u, 0.42 * h), add(add(Hp, u, -0.08 * h), w, 0.3 * h), add(add(Hp, u, -0.08 * h), w, -0.3 * h)].map((p) => this.P(p));
     const c = this.ctx;

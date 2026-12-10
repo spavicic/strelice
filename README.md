@@ -33,6 +33,13 @@ namjerno vodi tijelo prema najbližem bridu (granici) i preko njega, pa i preko
 više bridova. Generator pazi i da barem otprilike četvrtina blokiranih strelica
 ima blokadu s vrhom na drugom licu, što igrača tjera da okreće kocku.
 
+## Žuti bridovi (Dvije kocke; postavka, zadano uključeno)
+
+Od razine 11 neki su vanjski bridovi žuti (1–2 na početku, do 8 na kraju). Žuti
+brid nije izlaz: strelica prelazi preko njega na susjednu stranu i ide dalje do
+prvog običnog brida. Generator cilja dio strelica koje izlaze preko žutog brida
+(`over`) i onih koje su blokirane tek iza njega, pa izgledaju slobodno (`traps`).
+
 ## Posebne strelice (postavka, zadano uključeno)
 
 - **Led** (cijan, isprekidano): prvi dodir samo razbije led, bez gubitka života.

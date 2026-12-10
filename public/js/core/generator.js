@@ -13,7 +13,7 @@
 // 4. Several candidate boards are built and the one closest to the target wins.
 // Everything uses a seeded RNG, so a level number always gives the same board.
 
-import { makeTopology, neg, dot, same, ROCK, rayDir, twinShape } from './topology.js';
+import { makeTopology, neg, dot, same, ROCK, rayDir, twinShape, pickYellow } from './topology.js';
 
 export const MODES = {
   flat: { id: 'flat', name: 'Ravno', desc: 'Vodoravno i okomito' },
@@ -76,6 +76,11 @@ export function difficulty(mode, level) {
     interlock: Math.round(lerp(T.interlock, t)),
     score: lerp(T.score, t),
     gapFill: tier >= 2, // Ekspert, Majstor: fill the gaps with blocked arrows
+    // two cubes, yellow edges: how many, share of arrows whose way out goes over
+    // one, share of arrows blocked only beyond it (they look free: traps)
+    yellow: mode !== 'twin' || level <= 10 ? 0 : Math.round(1 + 2 * tier + t),
+    over: lerp([0.05 + 0.05 * tier, 0.1 + 0.05 * tier], t),
+    traps: lerp([0.01 + 0.01 * tier, 0.02 + 0.01 * tier], t),
     warp: Math.max(0, Math.min(1, (level - 1) / 199)), // sphere: how much the borders wind
   };
 }
@@ -89,6 +94,20 @@ function edgeDistance(topo) {
   return dist;
 }
 
+// two cubes: the whole way out of an arrow. climbs: up a wall; beyond: the cells
+// past the first yellow edge
+function route(topo, head, d) {
+  const beyond = [];
+  let climbs = false, past = false;
+  for (let c = head, n; (n = topo.rayStep(c, d)) >= 0; c = n) {
+    const x = dot(d, topo.normal(n));
+    if (x < 0) climbs = true; else if (x > 0) past = true;
+    if (past) beyond.push(n);
+    d = rayDir(topo, c, d, n);
+  }
+  return { climbs, beyond };
+}
+
 // ---------- 1. build one board ----------
 function build(topo, P, rand, rocks = []) {
   const occ = new Int32Array(topo.size).fill(-1);
@@ -96,6 +115,9 @@ function build(topo, P, rand, rocks = []) {
   const edges = new Set();          // diagonal moves already used by arrow bodies
   const rays = new Map();           // cell -> ids of arrows whose escape ray passes it
   const free = new Set();           // arrows nobody blocks (yet)
+  const beyond = new Map();         // cell -> ids of arrows whose ray gets there over a yellow edge
+  const goesOver = new Set();       // arrows whose ray goes over a yellow edge
+  let over = 0, traps = 0;          // arrows that leave over a yellow edge / blocked only beyond it
   const arrows = [];
   const target = P.fill * topo.size;
   let used = 0, fails = 0;
@@ -170,23 +192,24 @@ function build(topo, P, rand, rocks = []) {
     return { cells, edges: ownEdges };
   }
 
-  // does the way out lead up the wall of the other cube?
-  function climbs(head, d) {
-    if (topo.kind !== 'twin') return false;
-    for (let c = head, n; (n = topo.rayStep(c, d)) >= 0; c = n) if (dot(d, topo.normal(n)) !== 0) return true;
-    return false;
+  // two cubes: how welcome is this way out? Up a wall 1; over a yellow edge 2, or
+  // -1 when enough arrows do that already.
+  function pull(head, d) {
+    if (topo.kind !== 'twin') return 0;
+    const r = route(topo, head, d);
+    if (r.beyond.length) return over < P.over * (arrows.length + 1) ? 2 : -1;
+    return r.climbs ? 1 : 0;
   }
 
   function tryArrow(head = randomFree()) {
     if (head < 0 || occ[head] >= 0) return null;
     const dirs = shuffle(topo.dirsAt(head));
-    // two cubes: rather point at the other cube's wall and climb it
-    if (topo.kind === 'twin') dirs.sort((x, y) => climbs(head, y) - climbs(head, x));
+    if (topo.kind === 'twin') dirs.sort((x, y) => pull(head, y) - pull(head, x));
     for (const d of dirs) {
       const r = ray(head, d);
       if (!r) continue;
       const body = grow(head, d, r);
-      if (body.cells.length >= P.minLen) return { cells: body.cells, dir: d, edges: body.edges, ray: r.cells, up: climbs(head, d) };
+      if (body.cells.length >= P.minLen) return { cells: body.cells, dir: d, edges: body.edges, ray: r.cells, pull: pull(head, d) };
     }
     return null;
   }
@@ -195,16 +218,32 @@ function build(topo, P, rand, rocks = []) {
   function blocks(a) {
     const hit = new Set();
     for (const c of a.cells) for (const id of rays.get(c) || []) if (free.has(id)) hit.add(id);
-    return hit.size;
+    if (!goesOver.size) return hit.size;
+    // rather block arrows beyond a yellow edge, where it does not show, and not
+    // in front of it
+    let k = hit.size;
+    const spoilt = new Set(), caught = new Set();
+    for (const c of a.cells) for (const id of rays.get(c) || []) {
+      if (!goesOver.has(id)) continue;
+      if (!beyond.get(c)?.includes(id)) spoilt.add(id); else if (free.has(id)) caught.add(id);
+    }
+    if (traps < P.traps * (arrows.length + 1)) k += 4 * caught.size;
+    return k - 3 * spoilt.size;
   }
 
   function commit(a) {
     const id = arrows.length;
     for (const c of a.cells) {
+      for (const o of beyond.get(c) || []) if (free.has(o)) traps++;
       occ[c] = id;
       for (const o of rays.get(c) || []) free.delete(o);
     }
     for (const c of a.ray) { if (!rays.has(c)) rays.set(c, []); rays.get(c).push(id); }
+    if (topo.yellow?.length) {
+      const r = route(topo, a.cells[a.cells.length - 1], a.dir);
+      if (r.beyond.length) { over++; goesOver.add(id); }
+      for (const c of r.beyond) { if (!beyond.has(c)) beyond.set(c, []); beyond.get(c).push(id); }
+    }
     for (const e of a.edges) edges.add(e);
     free.add(id);
     used += a.cells.length;
@@ -213,12 +252,18 @@ function build(topo, P, rand, rocks = []) {
 
   // phase 1: best of a few random candidates; phase 2: sweep every free cell to fill the gaps
   while (used < target && fails < 200) {
-    let best = null, bestK = -1;
+    let best = null, bestK = -99;
     for (let k = 0; k < P.interlock; k++) {
       const a = tryArrow();
       if (!a) continue;
-      const s = blocks(a) + a.cells.length * 0.05 + (a.up ? 3 : 0);
+      const s = blocks(a) + a.cells.length * 0.05 + a.pull * 3;
       if (s > bestK) { best = a; bestK = s; }
+    }
+    if (beyond.size && traps < P.traps * (arrows.length + 1)) {
+      // one more candidate, aimed at a spot beyond a yellow edge
+      const spots = [...beyond.keys()].filter((c) => occ[c] < 0 && beyond.get(c).some((id) => free.has(id)));
+      const a = spots.length ? tryArrow(spots[Math.floor(rand() * spots.length)]) : null;
+      if (a && blocks(a) + a.pull * 3 > bestK) best = a;
     }
     if (best) { commit(best); fails = 0; } else fails++;
   }
@@ -268,7 +313,7 @@ function build(topo, P, rand, rocks = []) {
 }
 
 // ---------- 2. score a board (greedy play) ----------
-// -> { solvable, score, free0, away, order }. Removing an arrow never blocks another
+// -> { solvable, score, free0, away, over, traps, order }. Removing an arrow never blocks another
 // one, so greedy play solves every solvable board. Rocks never move; a locked
 // arrow (a.lock = id of its key arrow) waits until the key arrow is out.
 export function analyse(topo, arrows, rocks = []) {
@@ -308,6 +353,16 @@ export function analyse(topo, arrows, rocks = []) {
     if (b) { blocked++; if (zoneOf(b) !== zoneOf(a)) far++; }
   }
   const away = far / Math.max(1, blocked);
+  let over = 0, traps = 0; // see difficulty()
+  if (topo.yellow?.length) for (const a of arrows) {
+    const r = route(topo, a.cells[a.cells.length - 1], a.dir);
+    if (!r.beyond.length) continue;
+    over++;
+    let c = a.cells[a.cells.length - 1], d = a.dir, n; // blocked already before the yellow edge?
+    for (; (n = topo.rayStep(c, d)) !== r.beyond[0] && occ[n] < 0; c = n) d = rayDir(topo, c, d, n);
+    if (n === r.beyond[0] && r.beyond.some((q) => occ[q] >= 0)) traps++;
+  }
+  over /= Math.max(1, arrows.length); traps /= Math.max(1, arrows.length);
   let left = arrows.length, sum = 0, steps = 0;
   while (free.length) {
     sum += (left + 1) / (free.length + 1); steps++;
@@ -321,7 +376,7 @@ export function analyse(topo, arrows, rocks = []) {
     for (const w of waiting.get(a.id) || []) { const b = holdsUp(w); if (b < 0) free.push(w); else wait(b, w); }
     waiting.delete(a.id);
   }
-  return { solvable: left === 0, score: sum / Math.max(1, steps), free0: free0 / Math.max(1, arrows.length), away, order };
+  return { solvable: left === 0, score: sum / Math.max(1, steps), free0: free0 / Math.max(1, arrows.length), away, over, traps, order };
 }
 
 // ---------- 3. tighten: turn arrows around while it makes the board harder ----------
@@ -348,6 +403,21 @@ function tighten(topo, arrows, P, rand, tries, rocks) {
     const better = cur.score < P.score ? r.score > cur.score
       : r.away > cur.away && r.score >= Math.min(cur.score, P.score + 0.4) - 0.05 && r.score <= Math.max(cur.score, P.score + 0.4);
     if (r.solvable && better) cur = r; else arrows[i] = old;
+  }
+  return cur;
+}
+
+// Yellow edges: more flips, now for more traps and more ways out over a yellow
+// edge, without losing difficulty.
+function setTraps(topo, arrows, P, rand, rocks) {
+  let cur = analyse(topo, arrows, rocks);
+  const worth = (r) => 2 * Math.min(r.traps, P.traps) + Math.min(r.over, P.over);
+  for (let k = 0; k < 120 && (cur.traps < P.traps || cur.over < P.over); k++) {
+    const i = Math.floor(rand() * arrows.length), old = arrows[i], f = flipped(topo, old);
+    if (!f) continue;
+    arrows[i] = f;
+    const r = analyse(topo, arrows, rocks);
+    if (r.solvable && worth(r) > worth(cur) && r.score >= Math.min(cur.score, P.score) - 0.1) cur = r; else arrows[i] = old;
   }
   return cur;
 }
@@ -393,10 +463,11 @@ function addLocks(topo, arrows, rocks, level, rand) {
 }
 
 // ---------- 4. level = best of a few candidates ----------
-// opts.specials: rocks, ice and key/lock arrows
+// opts.specials: rocks, ice and key/lock arrows; opts.yellow: yellow edges (two cubes)
 export function generateLevel(mode, level, opts = {}) {
   const P = difficulty(mode, level);
   const shape = mode === 'sphere' ? { warp: P.warp, seed: level * 7919 + 17 } : mode === 'twin' ? twinShape(P.size, level) : undefined;
+  if (mode === 'twin' && opts.yellow && P.yellow) shape.yellow = pickYellow(P.size, shape, level, P.yellow);
   const topo = makeTopology(mode, P.size, shape);
   const rand = rng(({ flat: 1, diag: 2, cube: 3, sphere: 4, twin: 5 }[mode]) * 1000003 + level * 7919);
   const rocks = opts.specials ? pickRocks(topo, level, rand) : [];
@@ -407,11 +478,13 @@ export function generateLevel(mode, level, opts = {}) {
   let best = null;
   for (let k = 0; k < candidates; k++) {
     const arrows = build(topo, P, rand, rocks);
-    const r = tighten(topo, arrows, P, rand, tries, rocks);
+    let r = tighten(topo, arrows, P, rand, tries, rocks);
+    if (shape?.yellow) r = setTraps(topo, arrows, P, rand, rocks);
     const miss = Math.abs(r.score - P.score) + (r.score < P.score ? 0 : 0.5) // prefer reaching it from below
-      + 4 * Math.max(0, P.away - r.away); // and blockers on other faces
+      + 4 * Math.max(0, P.away - r.away) // and blockers on other faces
+      + (shape?.yellow ? 4 * Math.max(0, P.over - r.over) + 8 * Math.max(0, P.traps - r.traps) : 0);
     if (!best || miss < best.miss) best = { arrows, miss, ...r };
-    if (Math.abs(r.score - P.score) < 0.15 && r.away >= P.away) break;
+    if (Math.abs(r.score - P.score) < 0.15 && r.away >= P.away && !(shape?.yellow && (r.over < P.over || r.traps < P.traps))) break;
   }
   const colors = rng(level * 31 + 7);
   const pal = PALETTE.slice().sort(() => colors() - 0.5);

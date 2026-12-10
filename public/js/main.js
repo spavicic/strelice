@@ -21,7 +21,7 @@ const COLORS = ['#e8590c', '#d6336c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00'
 const freshData = () => ({ levels: 2, history: [] });
 // defaults + migrations for one player's data
 function normalize(d) {
-  d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', lives: 3, specials: true, history: [] }, d);
+  d = Object.assign({ current: {}, stars: {}, sound: true, vibrate: true, theme: 'auto', speed: 'vfast', cubeStyle: 'classic', lives: 3, specials: true, yellow: true, history: [] }, d);
   d.unlocked = { flat: 1, diag: 1, cube: 1, sphere: 1, twin: 1, ...d.unlocked }; // modes added later
   // v2 levels (1.8.0): Easy/Medium were dropped, old level 31 is about the new level 1.
   // Keep the player's place; old stars belong to boards that no longer exist.
@@ -90,7 +90,7 @@ function show(id) {
 
 function startLevel(mode, level) {
   $('#oops').classList.remove('show');
-  const lv = generateLevel(mode, level, { specials: !!save.specials });
+  const lv = generateLevel(mode, level, { specials: !!save.specials, yellow: !!save.yellow });
   lv.lives = save.lives; // chosen in the settings
   engine = new Engine(lv);
   engine.t0 = Date.now(); engine.logged = false;
@@ -98,6 +98,7 @@ function startLevel(mode, level) {
   view?.destroy();
   show('game');
   $('#game').dataset.mode = mode;
+  $('#yellowTip').classList.toggle('hidden', !engine.topo.yellow?.length);
   const View = { cube: Renderer3D, sphere: RendererSphere, twin: RendererTwin }[mode] || Renderer2D;
   view = new View(cv, engine, onTap);
   hideOverlay();
@@ -180,7 +181,7 @@ function logGame(result, stars = 0) {
   if (engine.logged) return;
   engine.logged = true;
   const lv = engine.level;
-  save.history.unshift({ t: Date.now(), m: lv.mode, l: lv.id, r: result, s: stars, d: Math.round((Date.now() - engine.t0) / 1000), x: lv.lives - engine.lives });
+  save.history.unshift({ t: Date.now(), m: lv.mode, l: lv.id, r: result, s: stars, d: Math.round((Date.now() - engine.t0) / 1000), x: lv.lives - engine.lives, ...(engine.topo.yellow?.length ? { y: engine.topo.yellow.length } : {}) });
   save.history.length = Math.min(save.history.length, HISTORY_MAX);
   persist();
 }
@@ -229,6 +230,7 @@ function renderSettings() {
   $('#curseBtn').textContent = save.curses === false ? 'Psovke: isklj.' : 'Psovke: uklj.';
   $('#livesBtn').textContent = 'Životi: ' + save.lives;
   $('#specialBtn').textContent = save.specials ? 'Posebne strelice: uklj.' : 'Posebne strelice: isklj.';
+  $('#yellowBtn').textContent = save.yellow ? 'Žuti bridovi: uklj.' : 'Žuti bridovi: isklj.';
 }
 // a setting changed: save, relabel, redraw the board if a game is open
 function changed() { persist(); renderSettings(); if (view) view.dirty = true; }
@@ -329,7 +331,7 @@ function renderHistory() {
   $('#hiList').innerHTML = h.length ? h.map((e) => `
     <li class="${e.r === 'w' ? 'won' : 'lost'}">
       <span class="res">${e.r === 'w' ? '★'.repeat(e.s) + '☆'.repeat(3 - e.s) : '✗'}</span>
-      <span class="what"><b>${MODES[e.m].name} · Razina ${e.l}</b><small>${fmtDate(e.t)} · ${fmtTime(e.d)}${e.x ? ` · −${e.x} ♥` : ''}</small></span>
+      <span class="what"><b>${MODES[e.m].name} · Razina ${e.l}</b><small>${fmtDate(e.t)} · ${fmtTime(e.d)}${e.x ? ` · −${e.x} ♥` : ''}${e.y ? ' · žuti bridovi' : ''}</small></span>
     </li>`).join('') : '<li class="empty">Još nema odigranih razina.</li>';
   show('history');
 }
@@ -391,6 +393,8 @@ $('#cubeStyleBtn').onclick = () => {
 $('#speedBtn').onclick = () => { const k = Object.keys(SPEEDS); save.speed = k[(k.indexOf(save.speed) + 1) % k.length]; save.speedChosen = true; applySpeed(); changed(); };
 $('#curseBtn').onclick = () => { save.curses = save.curses === false; changed(); };
 // rocks, ice and key/lock arrows; takes effect from the next level started
+// two cubes: edges that are no way out; from the next level started
+$('#yellowBtn').onclick = () => { save.yellow = !save.yellow; changed(); };
 $('#specialBtn').onclick = () => { save.specials = !save.specials; changed(); };
 const LIVES = [3, 5, 7, 10];
 $('#livesBtn').onclick = () => {

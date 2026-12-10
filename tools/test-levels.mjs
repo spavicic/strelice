@@ -55,5 +55,28 @@ for (const mode of ['flat', 'diag', 'cube', 'sphere', 'twin']) {
   }
   console.log(mode.padEnd(5), 'specials', `${Math.round(performance.now() - t0)}ms`, '|', n, 'levels,', rocks, 'rocks,', ice, 'ice,', locks, 'locks');
 }
+// two cubes with yellow edges (and special arrows)
+{
+  const t0 = performance.now();
+  let edges = 0;
+  for (let level = 1; level <= LEVELS; level++) {
+    const lv = generateLevel('twin', level, { specials: true, yellow: true });
+    const topo = makeTopology('twin', lv.size, lv.shape), want = difficulty('twin', level).yellow;
+    if (topo.yellow.length !== want) fail('twin', level, 'yellow edges', topo.yellow.length, 'of', want);
+    edges += topo.yellow.length;
+    const seen = new Set(lv.rocks);
+    for (const a of lv.arrows) {
+      for (const c of a.cells) { if (seen.has(c)) fail('twin', level, 'overlap with yellow edges', a.id); seen.add(c); }
+      // the way out, as it is animated, stays on the surface in steps of at most 1
+      let p = topo.pos(a.cells.at(-1));
+      for (let k = 1; k < 40; k++) for (const q of [topo.extend(a, k)].flatMap((x) => (Array.isArray(x[0]) ? x : [x]))) {
+        if (Math.hypot(...q.map((v, i) => v - p[i])) > 1.001 || topo.solid(q)) fail('twin', level, 'bad way out', a.id);
+        p = q;
+      }
+    }
+    if (!Engine.solve(lv).solvable) fail('twin', level, 'unsolvable with yellow edges');
+  }
+  console.log('twin  yellow', `${Math.round(performance.now() - t0)}ms |`, LEVELS, 'levels,', edges, 'yellow edges');
+}
 if (bad) { console.error(bad, 'problems'); process.exit(1); }
 console.log(`all ${LEVELS * 5} levels valid and solvable`);
